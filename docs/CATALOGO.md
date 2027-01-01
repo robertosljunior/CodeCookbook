@@ -1,0 +1,84 @@
+# Catálogo inicial e referências
+
+## P0 · 12 tarefas, 33 variantes de saída
+
+Cada linha representa um resultado. As letras indicam as variantes planejadas. A matriz reduz o trabalho de revisão e permite testar a troca de linguagem desde a primeira versão. O mesmo corpo compatível com dois destinos conta como uma variante.
+
+| Sigla | Saída | Destinos do P0 |
+| --- | --- | --- |
+| P | PySpark DataFrame API | Notebook Spark do Fabric e notebook Databricks com PySpark |
+| S | Spark SQL | Célula SQL no notebook Spark do Fabric ou no notebook Databricks |
+| Q | SQL em Python, com `spark.sql(...)` | Célula PySpark em ambos os notebooks |
+| C | Scala com Spark | Célula Scala em notebook com suporte a Scala |
+| T | T-SQL de leitura | Fabric Warehouse e SQL analytics endpoint do Lakehouse |
+
+A UI escreve os nomes por extenso. Por padrão, o código deve ser colado em célula com a linguagem correspondente. Não prefixar magias de outro ambiente. O catálogo marca onde a variante se destina a rodar e separa a validação feita em cada runtime. Em uma sessão gerenciada, usar o objeto `spark` existente.
+
+| ID | Tarefa | Saídas | Entradas | Termos de busca a incluir |
+| --- | --- | --- | --- | --- |
+| `spark.version` | Ver a versão do Spark | P, C | Nenhum | spark.version, versão spark, spark version |
+| `table.read` | Ler uma tabela | P, S, Q, C, T | Tabela, limite opcional | spark.table, carregar tabela, select, ler tabela |
+| `file.parquet` | Ler arquivos Parquet | P, C | Caminho | parquet, arquivo parquet, ler parquet |
+| `quality.duplicates` | Encontrar chaves duplicadas | P, S, Q, T | Tabela, chaves | duplicadas, duplicados, chaves repetidas, duplicidade, quais pedidos aparecem duas vezes, group by having, duplicate keys |
+| `quality.nulls` | Contar nulos por coluna | P, S, T | Tabela, colunas | contar nulos, nulos, null count, isnull |
+| `window.latest` | Manter a última versão por chave | P, S, Q | Tabela, chaves, ordem, desempate | último por chave, ultima versao por chave, pegar mais recente, dedup, deduplicar, row_number, row number, latest per key |
+| `join.missing` | Encontrar chaves sem correspondência | P, S | Esquerda, direita, chaves | left anti, left_anti, anti join, faltando na direita, sem correspondência |
+| `agg.daily` | Contar registros por dia | P, S, T | Tabela, coluna temporal | por dia, volume diário, daily counts, group by date |
+| `agg.top` | Listar os valores mais frequentes | P, S | Tabela, coluna, N | top n, mais frequentes, top 5, ranking |
+| `delta.history` | Consultar o histórico Delta | S, Q | Tabela Delta | historico delta, versões delta, describe history, time travel history |
+| `delta.merge` | Atualizar e inserir por chave no Delta | S, Q | Origem, destino, chaves, colunas de atualização | merge, merge delta, upsert, atualizar e inserir, carga incremental |
+| `schema.inspect` | Ver o esquema de uma tabela | P, C, S | Tabela | printSchema, schema, tipos das colunas, estrutura tabela |
+
+## Resultado esperado e cuidados
+
+- **spark.version** — Valor da versão na sessão atual. Copiar sem formulário.
+- **table.read** — Selecionar dados. Não presumir ordem das linhas. Limite válido e próprio de cada dialeto.
+- **file.parquet** — Caminho tratado como string. Depende de acesso ao caminho pelo notebook.
+- **quality.duplicates** — Uma linha por combinação repetida com a quantidade. Incluir grupos com nulos.
+- **quality.nulls** — Uma contagem por coluna. Em tabela vazia retornar zero.
+- **window.latest** — Ordem e desempate decrescentes, nulos por último. Explicitar a necessidade de ordem total. Evitar colisão de coluna auxiliar e removê-la da saída.
+- **join.missing** — Retornar linhas da esquerda sem par. Declarar comportamento de NULL com igualdade comum.
+- **agg.daily** — Agrupar pela data no fuso do motor. Declarar tratamento de nulos.
+- **agg.top** — Contar e ordenar por frequência desc e valor asc para desempatar. Definir o tratamento dos nulos.
+- **delta.history** — Mostrar operações e versões. Requer Delta.
+- **delta.merge** — Escrita. Exigir revisão de chaves, colunas e compatibilidade antes de copiar.
+- **schema.inspect** — Mostrar nomes e tipos. Usar o comando nativo do formato selecionado.
+
+### Regras específicas de MERGE
+
+Incluir uma receita de upsert simples para uma tabela Delta já existente. Só gerar código Spark SQL ou a chamada desse SQL pelo Python. Marcar o efeito `write` em ambas. Os campos de atualização são uma lista explícita, disjunta das chaves. Montar ON com todas as chaves e AND, UPDATE apenas dos campos informados e INSERT com as chaves e esses campos. Proibir origem igual ao destino após normalização. Nenhum DELETE, alteração de esquema automática ou curinga.
+
+Na revisão, mostrar que a origem e o destino precisam ter no máximo uma linha por chave, chaves não nulas, tipos compatíveis e todos os campos obrigatórios do INSERT atendidos. Expor consulta de diagnóstico de chaves repetidas ou nulas, separada da escrita. Cópia do diagnóstico nunca deve carregar o MERGE junto. O programa não inspeciona tabelas. Não afirmar que a origem está validada. Explicar que atualizar por chave não resolve a ordem de eventos CDC.
+
+Teste com origem `stg.pedidos`, destino `curado.pedidos`, chaves `loja_id, pedido_id` e campos `status, total`. Checar as duas condições de igualdade, ordem estável de quatro colunas no INSERT, só duas atribuições no UPDATE e nenhuma operação sobre linhas ausentes. Incluir teste com entradas iguais, lista vazia, chave repetida e campo também presente nas chaves. Bloquear cópia nesses casos.
+
+## Curadoria
+
+| Fonte | O que investigar | Aplicação no CodeCookbook |
+| --- | --- | --- |
+| [PySpark Cookbook de Isabekov](https://isabekov.github.io/pyspark-cookbook/) | O índice cobre desde operações de colunas até arrays, estruturas, junções, agregações, pivôs e janelas. Há exemplos com entrada e saída. | **Alta prioridade** para mapear tarefas e nomes de funções. Agrupar alternativas sob a mesma intenção. Escrever exemplos originais com antes e depois. Adaptar o uso da sessão Spark ao notebook gerenciado. |
+| [Leonardo Afonso Amorim, Introdução ao Spark com Pyspark, Minicursos da ERAD-CO 2021, cap. 2](https://books-sol.sbc.org.br/index.php/sbc/catalog/download/80/346/605?inline=1) | A seção 6, pp. 32–35, propõe um laboratório de logs HTTP em Colab com RDDs, contagens de hosts, erros por dia e rankings de URLs. | **Alta utilidade para as perguntas em português.** Projetar um conjunto fictício de eventos, perguntar quais rotas concentram falhas e mostrar contagem, agrupamento e ranking com DataFrames e SQL. Deixar a instalação do Colab e a criação de contexto local fora dos snippets gerenciados. |
+
+As fontes orientam a escolha de tarefas e a explicação. Criar código, textos, entradas e saídas próprios. Não raspar ou redistribuir os materiais. Registrar a origem de contribuições e conferir a licença antes de incorporar material de terceiros.
+
+### Exemplo para expandir o catálogo
+
+Dado um conjunto fictício com os campos `instante`, `rota`, `codigo` e `duracao_ms`, perguntar “quais rotas mais falharam ontem?”. A receita futura combina filtro de dia em fuso explícito, definição de falha, contagem e ordenação com desempate. Uma boa busca aceita também `top erros por rota`. Não prometer essa combinação quando só estiver implementado o ranking genérico.
+
+## Fila posterior
+
+| Grupo | Próximas tarefas candidatas |
+| --- | --- |
+| Fabric | Ler Files e Tables, listar diretórios com NotebookUtils, obter contexto de execução, acessar outro Lakehouse, distinguir Lakehouse com e sem schemas |
+| Databricks | Identificadores de três níveis, Volumes, parâmetros de notebook e histórico no ambiente selecionado |
+| Engenharia | Janela incremental semiaberta, desempate de CDC, comparação por chave, detecção de mudança de schema, validação de cardinalidade antes de join |
+| PySpark e Scala | Explodir arrays, achatar struct, renomear várias colunas, pivot, lag, acumulado, calcular percentuais |
+| SQL | Expandir o dialeto T-SQL de Warehouse, avaliar Databricks SQL Warehouse separadamente, manter a matriz de compatibilidade por operação |
+| Desempenho | Ler plano, identificar shuffle, inspecionar partições, explicar quando persistir e como liberar cache |
+
+## Conferência técnica por variante
+
+- [Notebooks Spark do Fabric](https://learn.microsoft.com/en-us/fabric/data-engineering/author-execute-notebook) e [kernels do Fabric](https://learn.microsoft.com/en-us/fabric/data-engineering/fabric-notebook-selection-guide). Distinguir Python puro de PySpark.
+- [Lakehouse e endpoint SQL](https://learn.microsoft.com/en-us/fabric/data-engineering/lakehouse-overview) e [Delta no Fabric](https://learn.microsoft.com/en-us/fabric/data-engineering/lakehouse-and-delta-tables). Restringir o endpoint à leitura de dados.
+- [Linguagens no notebook Databricks](https://docs.databricks.com/aws/en/notebooks/notebooks-code) e [MERGE no Databricks](https://docs.databricks.com/aws/en/delta/merge). Especificar o recurso de compute necessário e a versão testada antes de marcar como verificado.
+- [Identificadores do Spark SQL](https://spark.apache.org/docs/latest/sql-ref-identifier.html), [SparkSession.sql](https://spark.apache.org/docs/latest/api/python/reference/pyspark.sql/api/pyspark.sql.SparkSession.sql.html) e [Delta Lake](https://docs.delta.io/delta-update/). Conferir a versão do ambiente de destino. Uma referência à versão mais recente não comprova compatibilidade com todos os runtimes.

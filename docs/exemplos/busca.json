@@ -1,0 +1,239 @@
+{
+  "version": 1,
+  "defaults": {
+    "focus": "fabric",
+    "filters": {},
+    "favorites": [],
+    "recent": [],
+    "catalog": "P0"
+  },
+  "ranking": [
+    {
+      "query": "versao spark",
+      "first": "spark.version"
+    },
+    {
+      "query": "spark.version",
+      "first": "spark.version"
+    },
+    {
+      "query": "carregar tabela",
+      "first": "table.read"
+    },
+    {
+      "query": "spark.table",
+      "first": "table.read"
+    },
+    {
+      "query": "ler parq",
+      "first": "file.parquet"
+    },
+    {
+      "query": "parqet",
+      "first": "file.parquet"
+    },
+    {
+      "query": "chaves repetidas",
+      "first": "quality.duplicates"
+    },
+    {
+      "query": "duplicdas",
+      "first": "quality.duplicates"
+    },
+    {
+      "query": "quais pedidos aparecem duas vezes",
+      "first": "quality.duplicates"
+    },
+    {
+      "query": "duplicate keys",
+      "first": "quality.duplicates"
+    },
+    {
+      "query": "group by having",
+      "first": "quality.duplicates"
+    },
+    {
+      "query": "contar nulos",
+      "first": "quality.nulls"
+    },
+    {
+      "query": "NULL COUNT",
+      "first": "quality.nulls"
+    },
+    {
+      "query": "último por chave",
+      "first": "window.latest"
+    },
+    {
+      "query": "ultimo por chave",
+      "first": "window.latest"
+    },
+    {
+      "query": "dedup",
+      "first": "window.latest"
+    },
+    {
+      "query": "row_number",
+      "first": "window.latest"
+    },
+    {
+      "query": "row number",
+      "first": "window.latest"
+    },
+    {
+      "query": "left_anti",
+      "first": "join.missing"
+    },
+    {
+      "query": "faltando na direita",
+      "first": "join.missing"
+    },
+    {
+      "query": "sem correspondencia",
+      "first": "join.missing"
+    },
+    {
+      "query": "volume diario",
+      "first": "agg.daily"
+    },
+    {
+      "query": "top 5",
+      "first": "agg.top"
+    },
+    {
+      "query": "HISTÓRICO delta",
+      "first": "delta.history"
+    },
+    {
+      "query": "describe history",
+      "first": "delta.history"
+    },
+    {
+      "query": "upsert",
+      "first": "delta.merge"
+    },
+    {
+      "query": "merge delta",
+      "first": "delta.merge"
+    },
+    {
+      "query": "printSchema",
+      "first": "schema.inspect"
+    },
+    {
+      "query": "tipos das colunas",
+      "first": "schema.inspect"
+    },
+    {
+      "query": "atualizar e inserir",
+      "first": "delta.merge"
+    }
+  ],
+  "filters": [
+    {
+      "query": "duplicadas",
+      "filters": {
+        "target": "fabric.endpoint",
+        "output": "tsql"
+      },
+      "first": "quality.duplicates",
+      "output": "tsql"
+    },
+    {
+      "query": "merge delta",
+      "filters": {
+        "target": "fabric.endpoint"
+      },
+      "empty": true
+    },
+    {
+      "query": "upsert",
+      "filters": {
+        "target": "fabric.warehouse"
+      },
+      "empty": true
+    },
+    {
+      "query": "upsert",
+      "filters": {
+        "target": "databricks.notebook",
+        "output": "spark-sql"
+      },
+      "first": "delta.merge",
+      "effect": "write"
+    },
+    {
+      "query": "pysql duplicadas",
+      "first": "quality.duplicates",
+      "output": "python-sql"
+    },
+    {
+      "query": "scala parquet",
+      "first": "file.parquet",
+      "output": "scala"
+    },
+    {
+      "query": "fabric pyspark último por chave",
+      "first": "window.latest",
+      "output": "pyspark"
+    },
+    {
+      "query": "duplicadas",
+      "filters": {
+        "output": "scala"
+      },
+      "empty": true
+    },
+    {
+      "query": "databricks spark sql historico delta",
+      "first": "delta.history",
+      "output": "spark-sql"
+    },
+    {
+      "query": "merge",
+      "filters": {
+        "effect": "read"
+      },
+      "empty": true
+    },
+    {
+      "query": "spark.table",
+      "favorites": [
+        "spark.version"
+      ],
+      "recent": [
+        "table.read",
+        "quality.duplicates"
+      ],
+      "first": "table.read"
+    },
+    {
+      "query": "",
+      "favorites": [
+        "schema.inspect"
+      ],
+      "recent": [
+        "table.read",
+        "schema.inspect"
+      ],
+      "orderedPrefix": [
+        "schema.inspect",
+        "table.read"
+      ],
+      "noDuplicates": true
+    },
+    {
+      "query": "inexistentexyq",
+      "empty": true
+    },
+    {
+      "query": "",
+      "filters": {
+        "target": "fabric.endpoint"
+      },
+      "onlyEffect": "read",
+      "onlyOutput": "tsql",
+      "count": 4
+    }
+  ]
+}
