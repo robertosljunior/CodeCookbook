@@ -53,7 +53,7 @@ Em um notebook com Core i5-7200U de 2 núcleos e 32 GB, Windows 11 e .NET 10.0.1
 | Do atalho até a busca em foco, 24 vezes no executável publicado | mediana 55 ms, p95 121 ms, pior 123 ms | p95 de 150 ms, cumprida |
 | Busca no motor com 5.000 receitas | p95 46 ms | p95 de 50 ms, cumprida |
 | Da tecla à lista na tela com 5.000 receitas | p95 1.026 ms, com 95% do processador em uso por outros programas | p95 de 100 ms, **não comprovada** |
-| Abertura do programa até a busca em foco | 4,9 s na primeira vez, 4,3 s com dados, arquivos já na memória | Sem meta |
+| Abertura do programa, com os arquivos já na memória | 4,9 s até a busca em foco na primeira vez, 4,3 s até o aviso da bandeja ao reabrir | Sem meta |
 | Memória privada em repouso | 123 MB | Sem meta |
 | Processador em repouso na bandeja | 0 ms em 64 s | Sem meta |
 | Pacote | 157,0 MB na pasta, 65,6 MB no ZIP | Sem meta |
