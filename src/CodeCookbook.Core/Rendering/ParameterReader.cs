@@ -85,8 +85,8 @@ public static class ParameterReader
 
     /// <summary>
     /// Confere campos que não podem coincidir, como origem e destino de um MERGE.
-    /// A comparação ignora maiúsculas, como o Spark faz por padrão. Em T-SQL isso depende da configuração
-    /// do item, e recusar nomes que só diferem na caixa é a escolha mais segura.
+    /// A comparação ignora maiúsculas. O Spark faz isso com colunas. Para tabelas do Fabric e nomes em
+    /// T-SQL depende do ambiente, e recusar nomes que só diferem na caixa é a escolha mais segura.
     /// </summary>
     public static ParameterIssue? CheckDistinct(
         RecipeParameter parameter, ParameterValue value, RecipeParameter other, ParameterValue otherValue)

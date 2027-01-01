@@ -63,7 +63,7 @@
         "fabric.endpoint"
       ],
       "template": "SELECT CAST({{coluna|tsqlColumns}} AS date) AS dia, COUNT_BIG(*) AS qtd_linhas\nFROM {{tabela|tsqlTable}}\nGROUP BY CAST({{coluna|tsqlColumns}} AS date)\nORDER BY CAST({{coluna|tsqlColumns}} AS date)",
-      "note": "Usa a data gravada, sem conversão de fuso."
+      "note": "Usa a data gravada, sem conversão de fuso. Texto vazio conta como 1900-01-01."
     }
   ],
   "checks": [

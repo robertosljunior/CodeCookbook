@@ -85,10 +85,10 @@
   ],
   "review": {
     "preconditions": [
-      "A origem tem no máximo uma linha por chave. Se repetir, o comando falha ou insere linhas repetidas.",
+      "A origem tem no máximo uma linha por chave. Se repetir, chaves novas entram duplicadas sem aviso e chaves que já existem fazem o comando falhar.",
       "As chaves não têm nulos. Uma chave nula na origem é inserida de novo a cada execução.",
       "O destino tem no máximo uma linha por chave. Se repetir, todas as linhas da chave são atualizadas.",
-      "Chaves e campos têm tipos compatíveis nas duas tabelas.",
+      "Chaves e campos têm o mesmo tipo nas duas tabelas. Com tipos diferentes, o comando pode falhar ou tratar '1' e '01' como a mesma chave.",
       "As colunas obrigatórias do destino estão entre as chaves ou os campos a atualizar."
     ],
     "warning": "O aplicativo não lê suas tabelas, então não confirma esses pontos. Atualizar por chave também não resolve a ordem de eventos CDC: uma versão antiga na origem substitui a mais nova.",

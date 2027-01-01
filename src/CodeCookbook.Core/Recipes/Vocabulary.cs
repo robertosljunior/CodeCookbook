@@ -56,6 +56,7 @@ public sealed record TargetInfo(
     /// <summary>
     /// Como escrever o nome da tabela. Em T-SQL a primeira parte é sempre um schema. No Spark do Fabric o
     /// mesmo nome curto pode ser schema.tabela ou lakehouse.tabela, então a ajuda só mostra a forma completa.
+    /// No Fabric, um nome com outra caixa costuma não ser encontrado. No Databricks a caixa não importa.
     /// </summary>
     public string TableHelp(int? maxParts = null)
     {
@@ -64,9 +65,10 @@ public sealed record TargetInfo(
             return "";
         }
 
-        return IsTSql
+        var form = IsTSql
             ? $"Use {TableConvention}. O schema padrão é dbo."
             : $"Aceita até {string.Join('.', TableConvention.Split('.').TakeLast(maxParts ?? MaxTableParts))}.";
+        return Platform == Platform.Fabric ? $"{form} Respeite as maiúsculas do nome." : form;
     }
 }
 

@@ -167,12 +167,12 @@ public sealed class ParameterReaderTests
     }
 
     [Theory]
-    [InlineData(Target.FabricNotebook, null, "Aceita até workspace.lakehouse.schema.tabela.")]
-    [InlineData(Target.FabricNotebook, 3, "Aceita até lakehouse.schema.tabela.")]
+    [InlineData(Target.FabricNotebook, null, "Aceita até workspace.lakehouse.schema.tabela. Respeite as maiúsculas do nome.")]
+    [InlineData(Target.FabricNotebook, 3, "Aceita até lakehouse.schema.tabela. Respeite as maiúsculas do nome.")]
     [InlineData(Target.DatabricksNotebook, null, "Aceita até catálogo.schema.tabela.")]
     [InlineData(Target.DatabricksNotebook, 3, "Aceita até catálogo.schema.tabela.")]
-    [InlineData(Target.FabricWarehouse, null, "Use schema.tabela. O schema padrão é dbo.")]
-    [InlineData(Target.FabricEndpoint, null, "Use schema.tabela. O schema padrão é dbo.")]
+    [InlineData(Target.FabricWarehouse, null, "Use schema.tabela. O schema padrão é dbo. Respeite as maiúsculas do nome.")]
+    [InlineData(Target.FabricEndpoint, null, "Use schema.tabela. O schema padrão é dbo. Respeite as maiúsculas do nome.")]
     [InlineData(Target.Generic, null, "")]
     public void Ajuda_da_tabela_segue_a_convencao_do_destino(Target target, int? maxParts, string expected)
     {

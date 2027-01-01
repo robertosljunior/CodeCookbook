@@ -3,7 +3,7 @@
   "id": "quality.nulls",
   "revision": 1,
   "title": "Contar nulos por coluna",
-  "summary": "Mostra quantos nulos há em cada coluna informada. Texto vazio e NaN não contam como nulo.",
+  "summary": "Mostra quantos nulos há em cada coluna informada. Texto vazio não conta como nulo.",
   "category": "qualidade",
   "aliases": [
     "contar nulos",
@@ -44,7 +44,8 @@
         "fabric.notebook",
         "databricks.notebook"
       ],
-      "template": "from pyspark.sql import functions as F\n\ncolunas = [{{colunas|pyColumns}}]\n\nnulos = spark.table({{tabela|sparkTablePy}}).select(\n    *[F.count(F.when(F.col(c).isNull(), 1)).alias(c) for c in colunas]\n)"
+      "template": "from pyspark.sql import functions as F\n\ncolunas = [{{colunas|pyColumns}}]\n\nnulos = spark.table({{tabela|sparkTablePy}}).select(\n    *[F.count(F.when(F.col(c).isNull(), 1)).alias(c) for c in colunas]\n)",
+      "note": "NaN não conta como nulo."
     },
     {
       "output": "spark-sql",
@@ -52,7 +53,8 @@
         "fabric.notebook",
         "databricks.notebook"
       ],
-      "template": "SELECT\n  {{colunas|sparkNullCounts}}\nFROM {{tabela|sparkTable}}"
+      "template": "SELECT\n  {{colunas|sparkNullCounts}}\nFROM {{tabela|sparkTable}}",
+      "note": "NaN não conta como nulo."
     },
     {
       "output": "tsql",
