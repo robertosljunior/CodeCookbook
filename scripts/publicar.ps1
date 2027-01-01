@@ -38,6 +38,14 @@ function Assert-Condicao([bool]$Condicao, [string]$Problema) {
     if (-not $Condicao) { throw $Problema }
 }
 
+# Get-FileHash some quando o PowerShell 5.1 herda os módulos de um terminal do PowerShell 7.
+function Get-Sha256([string]$Caminho) {
+    $algoritmo = [System.Security.Cryptography.SHA256]::Create()
+    $arquivo = [System.IO.File]::OpenRead($Caminho)
+    try { [BitConverter]::ToString($algoritmo.ComputeHash($arquivo)).Replace('-', '').ToLowerInvariant() }
+    finally { $arquivo.Dispose(); $algoritmo.Dispose() }
+}
+
 # Caminhos relativos com barra normal, em ordem estável.
 function Get-Conteudo([string]$Base) {
     $inicio = (Get-Item -LiteralPath $Base).FullName.TrimEnd('\').Length + 1
@@ -82,7 +90,7 @@ function Assert-Pacote {
     Assert-Condicao ($origem.Count -gt 0 -and $origem.Count -eq $publicadas.Count) "Receitas no repositório: $($origem.Count). No pacote: $($publicadas.Count)."
     foreach ($receita in $origem) {
         $copia = Join-Path $pasta "catalog\$($receita.Nome)"
-        Assert-Condicao ((Get-FileHash $receita.Caminho).Hash -eq (Get-FileHash -LiteralPath $copia).Hash) "A receita $($receita.Nome) difere da original."
+        Assert-Condicao ((Get-Sha256 $receita.Caminho) -eq (Get-Sha256 $copia)) "A receita $($receita.Nome) difere da original."
     }
 
     foreach ($obrigatorio in 'CodeCookbook.exe', 'LICENSE', 'licencas/LEIA-ME.txt', 'coreclr.dll', 'wpfgfx_cor3.dll', 'pt-BR/PresentationCore.resources.dll') {
@@ -122,7 +130,7 @@ function Assert-Extracao([string]$Zip) {
     Assert-Condicao ($esperados.Count -eq $extraidos.Count) "O ZIP devolveu $($extraidos.Count) arquivos, mas a pasta tem $($esperados.Count)."
     for ($i = 0; $i -lt $esperados.Count; $i++) {
         $igual = $esperados[$i].Nome -eq $extraidos[$i].Nome -and
-            (Get-FileHash -LiteralPath $esperados[$i].Caminho).Hash -eq (Get-FileHash -LiteralPath $extraidos[$i].Caminho).Hash
+            (Get-Sha256 $esperados[$i].Caminho) -eq (Get-Sha256 $extraidos[$i].Caminho)
         Assert-Condicao $igual "O arquivo $($esperados[$i].Nome) mudou ao extrair."
     }
 }
@@ -157,7 +165,7 @@ try {
     $total = (Get-Conteudo $pasta | Measure-Object Bytes -Sum)
     Update-PastaFinal
     Move-Item -LiteralPath $zip -Destination $zipFinal -Force
-    $hash = (Get-FileHash -LiteralPath $zipFinal -Algorithm SHA256).Hash.ToLowerInvariant()
+    $hash = Get-Sha256 $zipFinal
     [System.IO.File]::WriteAllText("$zipFinal.sha256", "$hash  CodeCookbook-win-x64.zip`n")
 
     Write-Host ''
