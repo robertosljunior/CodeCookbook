@@ -12,9 +12,9 @@ public sealed class DesktopTests
 
     [Theory]
     [InlineData("Ctrl+Alt+Space", "Ctrl + Alt + Espaço")]
-    [InlineData("Ctrl+Shift+F12", "Ctrl + Shift + F12")]
+    [InlineData("Ctrl+Shift+F11", "Ctrl + Shift + F11")]
     [InlineData("Alt+Shift+PageUp", "Alt + Shift + Page Up")]
-    [InlineData("Win+5", "Win + 5")]
+    [InlineData("Alt+Shift+5", "Alt + Shift + 5")]
     [InlineData("F8", "F8")]
     public void Atalho_salvo_volta_igual_e_tem_rotulo_legivel(string id, string label)
     {
@@ -35,12 +35,23 @@ public sealed class DesktopTests
     public void Atalho_ilegivel_nao_e_aceito(string? text) => Assert.Null(HotkeyGesture.Parse(text));
 
     [Theory]
-    [InlineData("K", "ao menos Ctrl, Alt ou Win")]
+    [InlineData("K", "ao menos Ctrl ou Alt")]
     [InlineData("Shift+K", "usado para digitar")]
     [InlineData("F12", "reservado pelo Windows")]
+    [InlineData("Ctrl+Shift+F12", "reservado pelo Windows")]
+    [InlineData("Win+5", "reservadas ao sistema")]
+    [InlineData("Ctrl+Win+K", "reservadas ao sistema")]
     [InlineData("Ctrl+C", "já tem função")]
     public void Atalho_ruim_e_explicado(string id, string expected) =>
         Assert.Contains(expected, HotkeyGesture.Parse(id)!.Explain(), StringComparison.Ordinal);
+
+    [Fact]
+    public void Atalho_padrao_e_alternativas_podem_ser_registrados_e_nao_se_repetem()
+    {
+        HotkeyGesture[] offered = [HotkeyGesture.Default, .. HotkeyGesture.Alternatives];
+        Assert.All(offered, gesture => Assert.Null(gesture.Explain()));
+        Assert.Equal(offered.Length, offered.Distinct().Count());
+    }
 
     [Fact]
     public void Conflito_mantem_o_atalho_anterior_e_a_troca_libera_o_antigo() => UiHost.Invoke(() =>

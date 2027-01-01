@@ -34,7 +34,7 @@
       "type": "column",
       "required": true,
       "example": "criado_em",
-      "help": "Texto só funciona como AAAA-MM-DD."
+      "help": "Em texto, use AAAA-MM-DD."
     }
   ],
   "variants": [

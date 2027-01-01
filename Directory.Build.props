@@ -14,4 +14,12 @@
     <Copyright>Licença MIT. Veja o arquivo LICENSE.</Copyright>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
   </PropertyGroup>
+
+  <!--
+    O pacote leva o runtime junto, então cada correção de segurança do .NET pede uma nova publicação.
+    Fixar o patch permite usar o mais novo mesmo com um SDK anterior. scripts/publicar.ps1 confere o resultado.
+  -->
+  <PropertyGroup Condition="'$(SelfContained)' == 'true'">
+    <RuntimeFrameworkVersion>10.0.16</RuntimeFrameworkVersion>
+  </PropertyGroup>
 </Project>

@@ -192,7 +192,7 @@ public sealed class StorageTests : IDisposable
         var session = app.Open();
         var chosen = new Settings
         {
-            Hotkey = "Ctrl+Shift+F12",
+            Hotkey = "Ctrl+Shift+F11",
             Preference = new SearchPreference(Platform.Databricks, Output.Scala),
             Theme = ThemeChoice.Light,
             HideWhenInactive = false,

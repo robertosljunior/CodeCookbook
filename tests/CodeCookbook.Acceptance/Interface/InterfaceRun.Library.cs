@@ -102,7 +102,7 @@ internal sealed partial class InterfaceRun
         keyboard.Press(Keyboard.Enter);
         Thread.Sleep(80);
         keyboard.Press(OtherHotkey);
-        Until.True(() => window.Get("Atalho").Current.Name.Contains("Ctrl + Shift + F12", StringComparison.Ordinal), 1500, "o novo atalho valer");
+        Until.True(() => window.Get("Atalho").Current.Name.Contains("Ctrl + Shift + F11", StringComparison.Ordinal), 1500, "o novo atalho valer");
         window.Press("Opcao.Claro");
         Thread.Sleep(150);
         Photo(window, "preferencias-claro");

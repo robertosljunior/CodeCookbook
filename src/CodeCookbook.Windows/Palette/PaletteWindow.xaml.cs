@@ -107,12 +107,13 @@ public partial class PaletteWindow : Window
         }
 
         Menu.Close(restoreFocus: false);
-        var wasActive = IsActive;
-        Hide();
-        if (wasActive)
+        if (IsActive)
         {
+            // Antes de ocultar, este ainda é o processo em primeiro plano, e o Windows aceita a troca.
             foreground.Restore();
         }
+
+        Hide();
 
         viewModel.Reset();
     }

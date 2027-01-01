@@ -222,7 +222,7 @@
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
-          <TextBlock Text=" e cole com Ctrl + V. O ícone fica na bandeja, perto do relógio." VerticalAlignment="Center" />
+          <TextBlock Text=" e cole com Ctrl + V. O ícone fica perto do relógio, atrás da seta." VerticalAlignment="Center" />
         </WrapPanel>
       </Border>
       <Border Background="{DynamicResource WarningSoftBrush}" CornerRadius="{StaticResource RadiusMedium}" Padding="12,7,6,7" Margin="16,0,16,8"

@@ -18,9 +18,7 @@
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
   </PropertyGroup>
 
-  <!-- Só afeta a publicação autocontida: leva o patch de segurança mais novo do .NET 10, mesmo com SDK anterior. -->
-  <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
-    <RuntimeFrameworkVersion>10.0.16</RuntimeFrameworkVersion>
+  <PropertyGroup Condition="'$(SelfContained)' == 'true'">
     <PublishReadyToRun>true</PublishReadyToRun>
   </PropertyGroup>
 

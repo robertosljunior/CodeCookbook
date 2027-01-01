@@ -15,7 +15,7 @@ namespace CodeCookbook.Acceptance.Interface;
 internal sealed partial class InterfaceRun : IDisposable
 {
     private static readonly ushort[] DefaultHotkey = [Keyboard.Control, Keyboard.Alt, Keyboard.Space];
-    private static readonly ushort[] OtherHotkey = [Keyboard.Control, Keyboard.Shift, Keyboard.F12];
+    private static readonly ushort[] OtherHotkey = [Keyboard.Control, Keyboard.Shift, Keyboard.F11];
 
     private readonly string evidence;
     private readonly ClipboardKeeper clipboard = new();

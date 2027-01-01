@@ -23,7 +23,7 @@ internal sealed class Keyboard(Func<IReadOnlyCollection<uint>> allowedProcesses)
     public const ushort Down = 0x28;
     public const ushort End = 0x23;
     public const ushort Insert = 0x2D;
-    public const ushort F12 = 0x7B;
+    public const ushort F11 = 0x7A;
 
     /// <summary>Pressiona uma combinação. A última tecla é a principal e as anteriores são modificadores.</summary>
     public void Press(params ushort[] keys)

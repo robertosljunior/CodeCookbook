@@ -8,10 +8,13 @@ internal sealed class ForegroundReturn
     public void Remember()
     {
         var window = NativeMethods.GetForegroundWindow();
-        if (window != nint.Zero && !IsOurs(window))
+        if (window != nint.Zero && IsOurs(window))
         {
-            previous = window;
+            return;
         }
+
+        // Ao abrir pela bandeja, a janela ativa pode ser a barra de tarefas, que não recebe código.
+        previous = window != nint.Zero && !WindowPlacement.IsShell(window) ? window : nint.Zero;
     }
 
     /// <summary>O Windows pode recusar. Nesse caso ele mesmo ativa a próxima janela visível.</summary>

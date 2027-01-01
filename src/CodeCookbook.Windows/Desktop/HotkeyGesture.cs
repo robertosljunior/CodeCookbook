@@ -33,10 +33,10 @@ public sealed record HotkeyGesture(ModifierKeys Modifiers, Key Key)
     /// <summary>Sugestões oferecidas quando o atalho atual pertence a outro programa.</summary>
     public static IReadOnlyList<HotkeyGesture> Alternatives { get; } =
     [
-        new(ModifierKeys.Control | ModifierKeys.Shift, Key.Space),
-        new(ModifierKeys.Control | ModifierKeys.Alt, Key.Insert),
-        new(ModifierKeys.Control | ModifierKeys.Shift, Key.F12),
         new(ModifierKeys.Alt | ModifierKeys.Shift, Key.Space),
+        new(ModifierKeys.Control | ModifierKeys.Alt, Key.Insert),
+        // Por último: esconde a ajuda de parâmetros do VS Code e do Visual Studio.
+        new(ModifierKeys.Control | ModifierKeys.Shift, Key.Space),
     ];
 
     /// <summary>Forma salva em settings.json, como <c>Ctrl+Alt+Space</c>.</summary>
@@ -83,20 +83,25 @@ public sealed record HotkeyGesture(ModifierKeys Modifiers, Key Key)
     /// </summary>
     public string? Explain()
     {
+        if (Modifiers.HasFlag(ModifierKeys.Windows))
+        {
+            return "Combinações com a tecla Windows são reservadas ao sistema. Use Ctrl ou Alt.";
+        }
+
+        if (Key == Key.F12)
+        {
+            return "F12 é reservado pelo Windows para depuração. Escolha outra tecla.";
+        }
+
         var isFunctionKey = Key is >= Key.F1 and <= Key.F24;
         if (Modifiers == ModifierKeys.None && !isFunctionKey)
         {
-            return "Use ao menos Ctrl, Alt ou Win junto com outra tecla.";
+            return "Use ao menos Ctrl ou Alt junto com outra tecla.";
         }
 
         if (Modifiers == ModifierKeys.Shift && !isFunctionKey)
         {
-            return "Shift sozinho é usado para digitar. Acrescente Ctrl, Alt ou Win.";
-        }
-
-        if (Key == Key.F12 && Modifiers == ModifierKeys.None)
-        {
-            return "F12 sozinho é reservado pelo Windows para depuração.";
+            return "Shift sozinho é usado para digitar. Acrescente Ctrl ou Alt.";
         }
 
         if (Modifiers == ModifierKeys.Control && Key is Key.C or Key.V or Key.X or Key.Z or Key.A or Key.S or Key.F or Key.Return)
@@ -104,7 +109,8 @@ public sealed record HotkeyGesture(ModifierKeys Modifiers, Key Key)
             return "Esse atalho já tem função em quase todo programa. Acrescente Alt ou Shift.";
         }
 
-        return Modifiers == (ModifierKeys.Control | ModifierKeys.Alt) && KeyboardText.TypedWithAltGr(VirtualKey) is { } typed
+        return (Modifiers & ~ModifierKeys.Shift) == (ModifierKeys.Control | ModifierKeys.Alt)
+            && KeyboardText.TypedWithAltGr(VirtualKey, Modifiers.HasFlag(ModifierKeys.Shift)) is { } typed
             ? $"No seu teclado essa combinação digita “{typed}” com AltGr. Escolha outra."
             : null;
     }
@@ -139,7 +145,7 @@ internal static class KeyboardText
     /// <summary>Não altera o estado do teclado. Disponível desde o Windows 10 1607.</summary>
     private const uint KeepKeyboardState = 1 << 2;
 
-    public static unsafe string? TypedWithAltGr(uint virtualKey)
+    public static unsafe string? TypedWithAltGr(uint virtualKey, bool withShift)
     {
         var count = NativeMethods.GetKeyboardLayoutList(0, null);
         if (count <= 0)
@@ -153,6 +159,7 @@ internal static class KeyboardText
         var state = stackalloc byte[256];
         new Span<byte>(state, 256).Clear();
         state[VkControl] = state[VkMenu] = 0x80;
+        state[VkShift] = withShift ? (byte)0x80 : (byte)0;
         var buffer = stackalloc char[8];
         for (var i = 0; i < count; i++)
         {

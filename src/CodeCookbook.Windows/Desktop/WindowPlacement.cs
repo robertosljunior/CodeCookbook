@@ -22,7 +22,7 @@ internal static class WindowPlacement
         if (source == OpenSource.Hotkey)
         {
             var foreground = NativeMethods.GetForegroundWindow();
-            if (foreground != nint.Zero && !IsDesktop(foreground))
+            if (foreground != nint.Zero && !IsShell(foreground))
             {
                 return NativeMethods.MonitorFromWindow(foreground, NativeMethods.MonitorDefaultToNearest);
             }
@@ -83,7 +83,8 @@ internal static class WindowPlacement
     private static void SetAttribute(nint handle, int attribute, int value) =>
         NativeMethods.DwmSetWindowAttribute(handle, attribute, in value, sizeof(int));
 
-    private static unsafe bool IsDesktop(nint window)
+    /// <summary>Área de trabalho, barras de tarefas e painel de ícones ocultos.</summary>
+    public static unsafe bool IsShell(nint window)
     {
         if (window == NativeMethods.GetShellWindow())
         {
@@ -92,6 +93,7 @@ internal static class WindowPlacement
 
         var buffer = stackalloc char[64];
         var length = NativeMethods.GetClassName(window, buffer, 64);
-        return new string(buffer, 0, Math.Max(0, length)) is "WorkerW" or "Progman" or "Shell_TrayWnd";
+        return new string(buffer, 0, Math.Max(0, length)) is "WorkerW" or "Progman" or "Shell_TrayWnd"
+            or "Shell_SecondaryTrayWnd" or "TopLevelWindowForOverflowXamlIsland" or "NotifyIconOverflowWindow";
     }
 }
