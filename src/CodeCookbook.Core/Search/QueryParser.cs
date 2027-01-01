@@ -194,7 +194,7 @@ public static class QueryParser
         AddOutput("Spark SQL", [Output.SparkSql], "spark sql", "sparksql");
         AddOutput("SQL em Python", [Output.PythonSql],
             "pysql", "sql em python", "sql no python", "sql python", "python sql", "sql in python", "pyspark sql", "sql pyspark");
-        AddOutput("Python", [Output.PySpark, Output.PythonSql], "python");
+        AddOutput("Python sem Spark", [Output.Python], "python", "python sem spark", "python puro", "sem spark", "sem pyspark");
         AddOutput("Scala", [Output.Scala], "scala", "spark scala", "scala spark");
         AddOutput("T-SQL", [Output.TSql], "tsql", "t-sql", "t sql", "transact-sql", "transact sql");
         AddOutput("SQL", [Output.SparkSql, Output.PythonSql, Output.TSql], "sql");
@@ -202,9 +202,12 @@ public static class QueryParser
         AddPlatform(Platform.Fabric, "fabric", "microsoft fabric", "ms fabric");
         AddPlatform(Platform.Databricks, "databricks", "data bricks");
 
-        AddTarget("Notebook", SparkNotebooks, "notebook", "notebook spark", "spark notebook");
+        AddTarget("Notebook", [.. SparkNotebooks, Target.FabricPython], "notebook");
+        AddTarget("Notebook Spark", SparkNotebooks, "notebook spark", "spark notebook");
+        AddTarget(Target.FabricPython.Info().ShortLabel, [Target.FabricPython], "notebook python", "notebook python do fabric");
         AddTarget(Target.FabricNotebook.Info().ShortLabel, [Target.FabricNotebook],
-            "notebook fabric", "fabric notebook", "notebook do fabric", "notebook spark do fabric");
+            "notebook spark do fabric");
+        AddTarget("Notebooks Fabric", [Target.FabricNotebook, Target.FabricPython], "notebook fabric", "fabric notebook", "notebook do fabric");
         AddTarget(Target.DatabricksNotebook.Info().ShortLabel, [Target.DatabricksNotebook],
             "notebook databricks", "databricks notebook", "notebook do databricks");
         AddTarget(Target.FabricWarehouse.Info().ShortLabel, [Target.FabricWarehouse],

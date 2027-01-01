@@ -46,7 +46,7 @@ internal static class Outputs
 
                 var extension = variant.Output switch
                 {
-                    Output.PySpark or Output.PythonSql => "py",
+                    Output.PySpark or Output.PythonSql or Output.Python => "py",
                     Output.Scala => "scala",
                     _ => "sql",
                 };

@@ -95,7 +95,7 @@ public static class CodeHighlighter
 
         var language = output switch
         {
-            Output.PySpark or Output.PythonSql => Language.Python,
+            Output.PySpark or Output.PythonSql or Output.Python => Language.Python,
             Output.SparkSql => Language.SparkSql,
             Output.TSql => Language.TSql,
             Output.Scala => Language.Scala,

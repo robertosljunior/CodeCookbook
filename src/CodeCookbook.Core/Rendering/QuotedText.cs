@@ -134,7 +134,7 @@ internal static class QuotedText
                 if (literal.Has(LiteralTraits.Raw))
                 {
                     // Em r"..." do Python, uma barra no fim protegeria a aspa que fecha o texto.
-                    if (next != '\0' || !endsLiteral || output is not (Output.PySpark or Output.PythonSql) || literal.IsNested)
+                    if (next != '\0' || !endsLiteral || output is not (Output.PySpark or Output.PythonSql or Output.Python) || literal.IsNested)
                     {
                         continue;
                     }

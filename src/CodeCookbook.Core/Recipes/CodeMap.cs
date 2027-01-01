@@ -52,7 +52,7 @@ internal sealed partial class CodeMap
 
     private bool IsSqlOutput => output is Output.SparkSql or Output.TSql;
 
-    private bool IsPython => output is Output.PySpark or Output.PythonSql;
+    private bool IsPython => output is Output.PySpark or Output.PythonSql or Output.Python;
 
     /// <summary>Nulo quando a seleção não serve: vazia, cortando um texto, com várias linhas ou sobre um campo.</summary>
     public Pick? Select(int start, int length)
@@ -503,7 +503,7 @@ internal sealed partial class CodeMap
 
     private string? TextFormat => output switch
     {
-        Output.PySpark or Output.PythonSql => "pyString",
+        Output.PySpark or Output.PythonSql or Output.Python => "pyString",
         Output.Scala => "scalaString",
         Output.SparkSql => "sparkString",
         Output.TSql => "tsqlString",

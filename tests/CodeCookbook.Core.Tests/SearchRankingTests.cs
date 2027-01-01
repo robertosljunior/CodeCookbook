@@ -245,6 +245,18 @@ public class SearchRankingTests(ITestOutputHelper output)
     public void Busca_so_com_simbolos_nao_lista_o_catalogo(string query) => Assert.Empty(Ids(query));
 
     [Fact]
+    public void Notebook_Python_sem_Spark_e_um_destino_distinto()
+    {
+        Assert.True(Vocabulary.CanRun(Output.Python, Target.FabricPython));
+        Assert.False(Vocabulary.CanRun(Output.PySpark, Target.FabricPython));
+        Assert.False(Vocabulary.CanRun(Output.PythonSql, Target.FabricPython));
+        Assert.False(Vocabulary.CanRun(Output.Python, Target.FabricNotebook));
+        Assert.False(Vocabulary.CanRun(Output.Python, Target.DatabricksNotebook));
+        Assert.Equal("python", Output.Python.Info().Id);
+        Assert.Equal("fabric.python", Target.FabricPython.Info().Id);
+    }
+
+    [Fact]
     public void Prefixo_noteb_encontra_NotebookUtils_e_so_espera_quando_nao_ha_palavra_conhecida()
     {
         var response = Search("noteb");

@@ -30,12 +30,12 @@ public static class TemplateFormats
     private static readonly ParameterType[] FreeText = [ParameterType.Path, ParameterType.Text];
 
     private static readonly Output[] SparkSql = [Output.SparkSql, Output.PythonSql];
-    private static readonly Output[] Python = [Output.PySpark, Output.PythonSql];
+    private static readonly Output[] Python = [Output.PySpark, Output.PythonSql, Output.Python];
     private static readonly Output[] Scala = [Output.Scala];
     private static readonly Output[] TSql = [Output.TSql];
 
     // Nomes delimitados também aparecem em SQL escrito dentro de um texto Python ou Scala.
-    private static readonly Output[] WithBackticks = [Output.SparkSql, Output.PythonSql, Output.PySpark, Output.Scala, Output.Text];
+    private static readonly Output[] WithBackticks = [Output.SparkSql, Output.PythonSql, Output.PySpark, Output.Scala, Output.Text, Output.Python];
     private static readonly Output[] WithBrackets = [Output.TSql, Output.Text];
 
     /// <summary>Formatos que escrevem a mesma coisa, cada um na sua linguagem.</summary>

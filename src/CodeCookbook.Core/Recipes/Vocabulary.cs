@@ -18,6 +18,7 @@ public enum Target
     FabricEndpoint,
     DatabricksNotebook,
     Generic,
+    FabricPython,
 }
 
 /// <summary>Formato do texto copiado.</summary>
@@ -31,6 +32,7 @@ public enum Output
 
     /// <summary>Outra linguagem. Aceito somente em receitas pessoais.</summary>
     Text,
+    Python,
 }
 
 /// <summary>O que acontece com os dados quando a pessoa executa o código no ambiente dela.</summary>
@@ -101,6 +103,8 @@ public static class Vocabulary
             "catálogo.schema.tabela"),
         new(Target.Generic, "generic", Platform.None, "Sem destino definido", "Sem destino definido", 4,
             "schema.tabela"),
+        new(Target.FabricPython, "fabric.python", Platform.Fabric, "Notebook Python do Fabric (sem Spark)", "Python Fabric", 4,
+            "workspace.lakehouse.schema.tabela"),
     ];
 
     public static IReadOnlyList<OutputInfo> Outputs { get; } =
@@ -111,6 +115,7 @@ public static class Vocabulary
         new(Output.Scala, "scala", "Scala"),
         new(Output.TSql, "tsql", "T-SQL"),
         new(Output.Text, "text", "Outra linguagem"),
+        new(Output.Python, "python", "Python sem Spark"),
     ];
 
     private static readonly FrozenDictionary<string, Target> TargetsById =
@@ -160,6 +165,7 @@ public static class Vocabulary
     public static bool CanRun(Output output, Target target) => target switch
     {
         Target.Generic => true,
+        Target.FabricPython => output == Output.Python,
         Target.FabricWarehouse or Target.FabricEndpoint => output is Output.TSql,
         _ => output is Output.PySpark or Output.SparkSql or Output.PythonSql or Output.Scala,
     };
@@ -170,6 +176,8 @@ public static class Vocabulary
     /// </summary>
     public static string PasteHint(Output output, Target target) => (output, target) switch
     {
+        (Output.Python, Target.FabricPython) => "Notebook Python do Fabric, sem Spark",
+        (Output.Python, _) => "Célula Python",
         (Output.PySpark or Output.PythonSql, Target.Generic) => "Célula Python com sessão Spark",
         (Output.PySpark or Output.PythonSql, Target.DatabricksNotebook) => "Célula Python (%python)",
         (Output.PySpark or Output.PythonSql, _) => "Célula PySpark (%%pyspark)",

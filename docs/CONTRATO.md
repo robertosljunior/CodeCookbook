@@ -14,9 +14,9 @@
 | `review` | Obrigatório nas escritas do catálogo. Traz as precondições a conferir, um aviso e, se houver, um diagnóstico com variantes próprias que só leem. |
 | `checks` e `reject` | Exemplos positivos com resultado exato e entradas negativas. `expectDiagnostic` guarda o texto exato do diagnóstico. Dados de teste de autoria, fora do índice de busca. Aceitar sua ausência em receitas pessoais. |
 
-**Destinos** — `fabric.notebook`, `fabric.endpoint`, `fabric.warehouse` e `databricks.notebook`. Receitas pessoais sem plataforma podem declarar `generic` e devem aparecer como “Sem destino definido”. Não tratá-las como compatíveis com um destino estritamente filtrado.
+**Destinos** — `fabric.python` (notebook Python sem Spark), `fabric.notebook` (notebook Spark), `fabric.endpoint`, `fabric.warehouse` e `databricks.notebook`. Receitas pessoais sem plataforma podem declarar `generic` e devem aparecer como “Sem destino definido”. Não tratá-las como compatíveis com um destino estritamente filtrado.
 
-**Saídas** — `pyspark`, `spark-sql`, `python-sql`, `scala` e `tsql`. Receitas pessoais também aceitam `text`, mostrada como “Outra linguagem”. Para esta versão, “PySQL” é alias de SQL em Python. Manter a preferência de linguagem independente da plataforma. Uma receita de leitura pode ter saída distinta para cada dialeto. Não fazer tradução automática por substituição textual.
+**Saídas** — `python` (sem Spark, no destino `fabric.python`), `pyspark`, `spark-sql`, `python-sql`, `scala` e `tsql`. Receitas pessoais também aceitam `text`, mostrada como “Outra linguagem”. Para esta versão, “PySQL” é alias de SQL em Python. Manter a preferência de linguagem independente da plataforma. Uma receita de leitura pode ter saída distinta para cada dialeto. Não fazer tradução automática por substituição textual.
 
 ## Parâmetros e renderização
 
