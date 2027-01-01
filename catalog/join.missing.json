@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 1,
+  "id": "join.missing",
+  "revision": 1,
+  "title": "Encontrar chaves sem correspondência",
+  "summary": "Mostra as linhas da esquerda que não têm par na direita. Chave nula nunca encontra par, então sempre aparece.",
+  "category": "qualidade",
+  "aliases": [
+    "left anti",
+    "left_anti",
+    "anti join",
+    "faltando na direita",
+    "sem correspondência",
+    "linhas sem par",
+    "registros órfãos",
+    "not exists",
+    "missing rows"
+  ],
+  "tags": [
+    "join",
+    "comparação",
+    "conciliação"
+  ],
+  "effect": "read",
+  "parameters": [
+    {
+      "id": "esquerda",
+      "label": "Tabela da esquerda",
+      "type": "table",
+      "required": true,
+      "example": "bronze.pedidos"
+    },
+    {
+      "id": "direita",
+      "label": "Tabela da direita",
+      "type": "table",
+      "required": true,
+      "example": "silver.pedidos",
+      "distinctFrom": [
+        "esquerda"
+      ]
+    },
+    {
+      "id": "chaves",
+      "label": "Chaves",
+      "type": "columns",
+      "required": true,
+      "example": "loja_id, pedido_id",
+      "help": "Com o mesmo nome e o mesmo tipo nas duas tabelas."
+    }
+  ],
+  "variants": [
+    {
+      "output": "pyspark",
+      "targets": [
+        "fabric.notebook",
+        "databricks.notebook"
+      ],
+      "template": "esquerda = spark.table({{esquerda|sparkTablePy}})\ndireita = spark.table({{direita|sparkTablePy}})\n\nsem_par = esquerda.join(direita, on=[{{chaves|pyColumns}}], how=\"left_anti\")",
+      "note": "As colunas de chave vêm primeiro no resultado."
+    },
+    {
+      "output": "spark-sql",
+      "targets": [
+        "fabric.notebook",
+        "databricks.notebook"
+      ],
+      "template": "SELECT e.*\nFROM {{esquerda|sparkTable}} AS e\nLEFT ANTI JOIN {{direita|sparkTable}} AS d\n  ON {{chaves|sparkJoinOn}}"
+    }
+  ],
+  "checks": [
+    {
+      "input": {
+        "esquerda": "bronze.pedidos",
+        "direita": "silver.pedidos",
+        "chaves": "loja_id, pedido_id"
+      },
+      "expect": {
+        "pyspark": "esquerda = spark.table(\"`bronze`.`pedidos`\")\ndireita = spark.table(\"`silver`.`pedidos`\")\n\nsem_par = esquerda.join(direita, on=[\"loja_id\", \"pedido_id\"], how=\"left_anti\")",
+        "spark-sql": "SELECT e.*\nFROM `bronze`.`pedidos` AS e\nLEFT ANTI JOIN `silver`.`pedidos` AS d\n  ON e.`loja_id` = d.`loja_id`\n  AND e.`pedido_id` = d.`pedido_id`"
+      }
+    }
+  ],
+  "reject": [
+    {
+      "esquerda": "bronze.pedidos",
+      "direita": "Bronze.Pedidos",
+      "chaves": "id"
+    },
+    {
+      "esquerda": "bronze.pedidos",
+      "direita": "silver.pedidos",
+      "chaves": ""
+    },
+    {
+      "esquerda": "bronze.pedidos",
+      "direita": "",
+      "chaves": "id"
+    },
+    {
+      "esquerda": "bronze.pedidos",
+      "direita": "silver.pedidos",
+      "chaves": "id, id"
+    }
+  ]
+}

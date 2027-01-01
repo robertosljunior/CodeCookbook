@@ -25,10 +25,11 @@ public sealed record RenderSpan(string Text, SpanKind Kind, string? ParameterId 
 /// </summary>
 public sealed class RenderResult
 {
-    internal RenderResult(IReadOnlyList<RenderSpan> spans, IReadOnlyList<ParameterIssue> issues)
+    internal RenderResult(IReadOnlyList<RenderSpan> spans, IReadOnlyList<ParameterIssue> issues, IReadOnlyList<ParameterAdvice> advices)
     {
         Spans = spans;
         Issues = issues;
+        Advices = advices;
         Code = issues.Count == 0 ? string.Concat(spans.Select(s => s.Text)) : null;
     }
 
@@ -38,6 +39,9 @@ public sealed class RenderResult
 
     /// <summary>Problemas na ordem dos campos. O primeiro é o que a interface destaca.</summary>
     public IReadOnlyList<ParameterIssue> Issues { get; }
+
+    /// <summary>Valores aceitos que merecem conferência. Não impedem a cópia.</summary>
+    public IReadOnlyList<ParameterAdvice> Advices { get; }
 
     public bool IsValid => Code is not null;
 
@@ -65,6 +69,7 @@ public static class RecipeRenderer
         values ??= NoValues;
         var readings = new Dictionary<string, ParameterReading>(StringComparer.Ordinal);
         var issues = new List<ParameterIssue>();
+        var advices = new List<ParameterAdvice>();
         var parameters = recipe.ParametersOf(variant);
 
         foreach (var parameter in parameters)
@@ -74,12 +79,19 @@ public static class RecipeRenderer
             {
                 foreach (var otherId in parameter.DistinctFrom)
                 {
-                    if (readings.TryGetValue(otherId, out var other) && other.Value is { } otherValue
-                        && ParameterReader.CheckDistinct(parameter, value, recipe.FindParameter(otherId)!, otherValue) is { } conflict)
+                    if (!readings.TryGetValue(otherId, out var other) || other.Value is not { } otherValue)
+                    {
+                        continue;
+                    }
+
+                    var compared = recipe.FindParameter(otherId)!;
+                    if (ParameterReader.CheckDistinct(parameter, value, compared, otherValue) is { } conflict)
                     {
                         reading = new(null, conflict);
                         break;
                     }
+
+                    reading = reading with { Advice = reading.Advice ?? ParameterReader.AdviseSameTable(parameter, value, compared, otherValue) };
                 }
             }
 
@@ -87,6 +99,10 @@ public static class RecipeRenderer
             if (reading.Issue is { } issue)
             {
                 issues.Add(issue);
+            }
+            else if (reading.Advice is { } advice)
+            {
+                advices.Add(advice);
             }
         }
 
@@ -104,7 +120,7 @@ public static class RecipeRenderer
             }
         }
 
-        return new RenderResult(variant.Wrapper == Wrapper.SparkSqlPython ? WrapInSparkSql(spans, variant.Binding) : spans, issues);
+        return new RenderResult(variant.Wrapper == Wrapper.SparkSqlPython ? WrapInSparkSql(spans, variant.Binding) : spans, issues, advices);
     }
 
     private static void AddMarker(

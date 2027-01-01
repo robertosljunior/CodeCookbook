@@ -81,6 +81,25 @@ public static class RecipeWriter
             writer.WriteNumber("max", max);
         }
 
+        if (parameter.MaxParts is { } parts)
+        {
+            writer.WriteNumber("maxParts", parts);
+        }
+
+        if (parameter.ByTarget.Count > 0)
+        {
+            writer.WriteStartObject("byTarget");
+            foreach (var (target, hint) in parameter.ByTarget.OrderBy(p => p.Key))
+            {
+                writer.WriteStartObject(target.Info().Id);
+                WriteOptional(writer, "example", hint.Example);
+                WriteOptional(writer, "help", hint.Help);
+                writer.WriteEndObject();
+            }
+
+            writer.WriteEndObject();
+        }
+
         writer.WriteEndObject();
     }
 

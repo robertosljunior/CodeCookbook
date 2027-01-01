@@ -1,0 +1,177 @@
+{
+  "schemaVersion": 1,
+  "id": "delta.merge",
+  "revision": 1,
+  "title": "Atualizar e inserir por chave no Delta",
+  "summary": "Atualiza no destino as linhas com a mesma chave e insere as que faltam. Nenhuma linha é excluída.",
+  "category": "delta",
+  "aliases": [
+    "merge",
+    "merge delta",
+    "upsert",
+    "atualizar e inserir",
+    "carga incremental",
+    "merge into",
+    "incremental load"
+  ],
+  "tags": [
+    "delta",
+    "escrita",
+    "incremental"
+  ],
+  "effect": "write",
+  "parameters": [
+    {
+      "id": "origem",
+      "label": "Origem",
+      "type": "table",
+      "required": true,
+      "example": "stg.pedidos"
+    },
+    {
+      "id": "destino",
+      "label": "Destino",
+      "type": "table",
+      "required": true,
+      "example": "curado.pedidos",
+      "distinctFrom": [
+        "origem"
+      ],
+      "help": "Tabela Delta que já existe."
+    },
+    {
+      "id": "chaves",
+      "label": "Chaves",
+      "type": "columns",
+      "required": true,
+      "example": "loja_id, pedido_id",
+      "help": "Com o mesmo nome e o mesmo tipo nas duas tabelas.",
+      "reserved": [
+        "lado",
+        "qtd_linhas"
+      ]
+    },
+    {
+      "id": "atualizar",
+      "label": "Campos a atualizar",
+      "type": "columns",
+      "required": true,
+      "example": "status, total",
+      "help": "Sem as chaves, que já entram na inserção.",
+      "distinctFrom": [
+        "chaves"
+      ]
+    }
+  ],
+  "variants": [
+    {
+      "output": "spark-sql",
+      "targets": [
+        "fabric.notebook",
+        "databricks.notebook"
+      ],
+      "template": "MERGE INTO {{destino|sparkTable}} AS destino\nUSING {{origem|sparkTable}} AS origem\n  ON {{chaves|mergeOn}}\nWHEN MATCHED THEN\n  UPDATE SET\n    {{atualizar|mergeSet}}\nWHEN NOT MATCHED THEN\n  INSERT ({{chaves|sparkColumns}}, {{atualizar|sparkColumns}})\n  VALUES ({{chaves|mergeSourceColumns}}, {{atualizar|mergeSourceColumns}})"
+    },
+    {
+      "output": "python-sql",
+      "targets": [
+        "fabric.notebook",
+        "databricks.notebook"
+      ],
+      "deriveFrom": "spark-sql",
+      "wrapper": "sparkSqlPython",
+      "note": "Grava assim que a célula é executada."
+    }
+  ],
+  "review": {
+    "preconditions": [
+      "A origem tem no máximo uma linha por chave. Se repetir, o comando falha ou insere linhas repetidas.",
+      "As chaves não têm nulos. Uma chave nula na origem é inserida de novo a cada execução.",
+      "O destino tem no máximo uma linha por chave. Se repetir, todas as linhas da chave são atualizadas.",
+      "Chaves e campos têm tipos compatíveis nas duas tabelas.",
+      "As colunas obrigatórias do destino estão entre as chaves ou os campos a atualizar."
+    ],
+    "warning": "O aplicativo não lê suas tabelas, então não confirma esses pontos. Atualizar por chave também não resolve a ordem de eventos CDC: uma versão antiga na origem substitui a mais nova.",
+    "diagnostic": {
+      "title": "Procurar chaves repetidas ou nulas",
+      "summary": "Só lê as duas tabelas. Um resultado vazio vale para o momento da consulta e não confere tipos nem colunas obrigatórias.",
+      "variants": [
+        {
+          "output": "spark-sql",
+          "targets": [
+            "fabric.notebook",
+            "databricks.notebook"
+          ],
+          "template": "SELECT 'origem' AS lado, {{chaves|sparkColumns}}, COUNT(*) AS qtd_linhas\nFROM {{origem|sparkTable}}\nGROUP BY {{chaves|sparkColumns}}\nHAVING COUNT(*) > 1 OR {{chaves|sparkAnyNull}}\nUNION ALL\nSELECT 'destino' AS lado, {{chaves|sparkColumns}}, COUNT(*) AS qtd_linhas\nFROM {{destino|sparkTable}}\nGROUP BY {{chaves|sparkColumns}}\nHAVING COUNT(*) > 1 OR {{chaves|sparkAnyNull}}"
+        },
+        {
+          "output": "python-sql",
+          "targets": [
+            "fabric.notebook",
+            "databricks.notebook"
+          ],
+          "deriveFrom": "spark-sql",
+          "wrapper": "sparkSqlPython",
+          "binding": "chaves_com_problema",
+          "note": "Use display(chaves_com_problema) para ver."
+        }
+      ]
+    }
+  },
+  "checks": [
+    {
+      "input": {
+        "origem": "stg.pedidos",
+        "destino": "curado.pedidos",
+        "chaves": "loja_id, pedido_id",
+        "atualizar": "status, total"
+      },
+      "expect": {
+        "spark-sql": "MERGE INTO `curado`.`pedidos` AS destino\nUSING `stg`.`pedidos` AS origem\n  ON destino.`loja_id` = origem.`loja_id`\n  AND destino.`pedido_id` = origem.`pedido_id`\nWHEN MATCHED THEN\n  UPDATE SET\n    `status` = origem.`status`,\n    `total` = origem.`total`\nWHEN NOT MATCHED THEN\n  INSERT (`loja_id`, `pedido_id`, `status`, `total`)\n  VALUES (origem.`loja_id`, origem.`pedido_id`, origem.`status`, origem.`total`)",
+        "python-sql": "spark.sql(\"MERGE INTO `curado`.`pedidos` AS destino\\nUSING `stg`.`pedidos` AS origem\\n  ON destino.`loja_id` = origem.`loja_id`\\n  AND destino.`pedido_id` = origem.`pedido_id`\\nWHEN MATCHED THEN\\n  UPDATE SET\\n    `status` = origem.`status`,\\n    `total` = origem.`total`\\nWHEN NOT MATCHED THEN\\n  INSERT (`loja_id`, `pedido_id`, `status`, `total`)\\n  VALUES (origem.`loja_id`, origem.`pedido_id`, origem.`status`, origem.`total`)\")"
+      },
+      "expectDiagnostic": {
+        "spark-sql": "SELECT 'origem' AS lado, `loja_id`, `pedido_id`, COUNT(*) AS qtd_linhas\nFROM `stg`.`pedidos`\nGROUP BY `loja_id`, `pedido_id`\nHAVING COUNT(*) > 1 OR `loja_id` IS NULL OR `pedido_id` IS NULL\nUNION ALL\nSELECT 'destino' AS lado, `loja_id`, `pedido_id`, COUNT(*) AS qtd_linhas\nFROM `curado`.`pedidos`\nGROUP BY `loja_id`, `pedido_id`\nHAVING COUNT(*) > 1 OR `loja_id` IS NULL OR `pedido_id` IS NULL",
+        "python-sql": "chaves_com_problema = spark.sql(\"SELECT 'origem' AS lado, `loja_id`, `pedido_id`, COUNT(*) AS qtd_linhas\\nFROM `stg`.`pedidos`\\nGROUP BY `loja_id`, `pedido_id`\\nHAVING COUNT(*) > 1 OR `loja_id` IS NULL OR `pedido_id` IS NULL\\nUNION ALL\\nSELECT 'destino' AS lado, `loja_id`, `pedido_id`, COUNT(*) AS qtd_linhas\\nFROM `curado`.`pedidos`\\nGROUP BY `loja_id`, `pedido_id`\\nHAVING COUNT(*) > 1 OR `loja_id` IS NULL OR `pedido_id` IS NULL\")"
+      }
+    }
+  ],
+  "reject": [
+    {
+      "origem": "curado.pedidos",
+      "destino": "Curado.Pedidos",
+      "chaves": "loja_id, pedido_id",
+      "atualizar": "status, total"
+    },
+    {
+      "origem": "stg.pedidos",
+      "destino": "curado.pedidos",
+      "chaves": "loja_id, pedido_id",
+      "atualizar": ""
+    },
+    {
+      "origem": "stg.pedidos",
+      "destino": "curado.pedidos",
+      "chaves": "",
+      "atualizar": "status, total"
+    },
+    {
+      "origem": "stg.pedidos",
+      "destino": "curado.pedidos",
+      "chaves": "pedido_id, PEDIDO_ID",
+      "atualizar": "status, total"
+    },
+    {
+      "origem": "stg.pedidos",
+      "destino": "curado.pedidos",
+      "chaves": "loja_id, pedido_id",
+      "atualizar": "status, Pedido_Id"
+    },
+    {
+      "origem": "stg.pedidos",
+      "destino": "curado.pedidos",
+      "chaves": "loja_id, pedido_id",
+      "atualizar": "*"
+    }
+  ]
+}

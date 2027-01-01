@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "id": "agg.daily",
+  "revision": 1,
+  "title": "Contar registros por dia",
+  "summary": "Conta as linhas de cada dia. Datas nulas formam um grupo próprio e dias sem registro não aparecem.",
+  "category": "agregação",
+  "aliases": [
+    "por dia",
+    "volume diário",
+    "daily counts",
+    "group by date",
+    "contagem diária",
+    "quantidade por dia",
+    "registros por data",
+    "rows per day"
+  ],
+  "tags": [
+    "data",
+    "série diária"
+  ],
+  "effect": "read",
+  "parameters": [
+    {
+      "id": "tabela",
+      "label": "Tabela",
+      "type": "table",
+      "required": true,
+      "example": "bronze.pedidos"
+    },
+    {
+      "id": "coluna",
+      "label": "Coluna de data",
+      "type": "column",
+      "required": true,
+      "example": "criado_em",
+      "help": "Prefira colunas de data ou de data e hora. Texto precisa estar como AAAA-MM-DD."
+    }
+  ],
+  "variants": [
+    {
+      "output": "pyspark",
+      "targets": [
+        "fabric.notebook",
+        "databricks.notebook"
+      ],
+      "template": "from pyspark.sql import functions as F\n\npor_dia = (\n    spark.table({{tabela|sparkTablePy}})\n    .groupBy(F.col({{coluna|pyColumns}}).cast(\"date\").alias(\"dia\"))\n    .agg(F.count(F.lit(1)).alias(\"qtd_linhas\"))\n    .orderBy(\"dia\")\n)",
+      "note": "O dia segue o fuso da sessão Spark."
+    },
+    {
+      "output": "spark-sql",
+      "targets": [
+        "fabric.notebook",
+        "databricks.notebook"
+      ],
+      "template": "SELECT CAST({{coluna|sparkColumns}} AS DATE) AS dia, COUNT(*) AS qtd_linhas\nFROM {{tabela|sparkTable}}\nGROUP BY CAST({{coluna|sparkColumns}} AS DATE)\nORDER BY dia",
+      "note": "O dia segue o fuso da sessão Spark."
+    },
+    {
+      "output": "tsql",
+      "targets": [
+        "fabric.warehouse",
+        "fabric.endpoint"
+      ],
+      "template": "SELECT CAST({{coluna|tsqlColumns}} AS date) AS dia, COUNT_BIG(*) AS qtd_linhas\nFROM {{tabela|tsqlTable}}\nGROUP BY CAST({{coluna|tsqlColumns}} AS date)\nORDER BY CAST({{coluna|tsqlColumns}} AS date)",
+      "note": "Usa a data gravada, sem conversão de fuso."
+    }
+  ],
+  "checks": [
+    {
+      "input": {
+        "tabela": "bronze.pedidos",
+        "coluna": "criado_em"
+      },
+      "expect": {
+        "pyspark": "from pyspark.sql import functions as F\n\npor_dia = (\n    spark.table(\"`bronze`.`pedidos`\")\n    .groupBy(F.col(\"criado_em\").cast(\"date\").alias(\"dia\"))\n    .agg(F.count(F.lit(1)).alias(\"qtd_linhas\"))\n    .orderBy(\"dia\")\n)",
+        "spark-sql": "SELECT CAST(`criado_em` AS DATE) AS dia, COUNT(*) AS qtd_linhas\nFROM `bronze`.`pedidos`\nGROUP BY CAST(`criado_em` AS DATE)\nORDER BY dia",
+        "tsql": "SELECT CAST([criado_em] AS date) AS dia, COUNT_BIG(*) AS qtd_linhas\nFROM [bronze].[pedidos]\nGROUP BY CAST([criado_em] AS date)\nORDER BY CAST([criado_em] AS date)"
+      }
+    }
+  ],
+  "reject": [
+    {
+      "tabela": "bronze.pedidos",
+      "coluna": ""
+    },
+    {
+      "tabela": "bronze.pedidos",
+      "coluna": "criado_em, pago_em"
+    },
+    {
+      "tabela": "bronze.pedidos",
+      "coluna": "date(criado_em)"
+    }
+  ]
+}

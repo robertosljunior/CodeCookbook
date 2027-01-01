@@ -1,3 +1,5 @@
+using System.Collections.Frozen;
+
 namespace CodeCookbook.Core.Recipes;
 
 public enum RecipeOrigin
@@ -89,7 +91,24 @@ public sealed record RecipeParameter
     public int? Min { get; init; }
 
     public int? Max { get; init; }
+
+    /// <summary>Limite de partes do nome quando o comando aceita menos que o destino.</summary>
+    public int? MaxParts { get; init; }
+
+    /// <summary>Exemplo e ajuda próprios de um destino, como o formato de caminho de cada plataforma.</summary>
+    public IReadOnlyDictionary<Target, ParameterHint> ByTarget { get; init; } = FrozenDictionary<Target, ParameterHint>.Empty;
+
+    public string ExampleFor(Target target) =>
+        ByTarget.TryGetValue(target, out var hint) && hint.Example.Length > 0 ? hint.Example : Example;
+
+    /// <summary>A ajuda mais específica: do destino, do campo ou, para tabelas, da convenção de nomes do destino.</summary>
+    public string HelpFor(Target target) =>
+        ByTarget.TryGetValue(target, out var hint) && hint.Help.Length > 0 ? hint.Help
+        : Help.Length > 0 || Type != ParameterType.Table ? Help
+        : target.Info().TableHelp;
 }
+
+public sealed record ParameterHint(string Example, string Help);
 
 public sealed record RecipeVariant
 {

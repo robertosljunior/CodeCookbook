@@ -1,0 +1,97 @@
+{
+  "schemaVersion": 1,
+  "id": "file.parquet",
+  "revision": 1,
+  "title": "Ler arquivos Parquet",
+  "summary": "Lê os arquivos Parquet de uma pasta. Arquivos dentro de subpastas comuns ficam de fora.",
+  "category": "exploração",
+  "aliases": [
+    "parquet",
+    "arquivo parquet",
+    "ler parquet",
+    "spark.read.parquet",
+    "abrir parquet",
+    "pasta parquet",
+    "read parquet"
+  ],
+  "tags": [
+    "leitura",
+    "arquivo",
+    "lakehouse",
+    "volume"
+  ],
+  "effect": "read",
+  "parameters": [
+    {
+      "id": "caminho",
+      "label": "Caminho",
+      "type": "path",
+      "required": true,
+      "example": "Files/vendas/2024",
+      "help": "Files/ aponta para o lakehouse padrão do notebook.",
+      "byTarget": {
+        "databricks.notebook": {
+          "example": "/Volumes/principal/vendas/arquivos/2024",
+          "help": "Use o caminho completo do volume."
+        }
+      }
+    }
+  ],
+  "variants": [
+    {
+      "output": "pyspark",
+      "targets": [
+        "fabric.notebook",
+        "databricks.notebook"
+      ],
+      "template": "df = spark.read.parquet({{caminho|pyString}})",
+      "note": "Cria df sem mostrar as linhas. Use display(df) para ver."
+    },
+    {
+      "output": "scala",
+      "targets": [
+        "fabric.notebook",
+        "databricks.notebook"
+      ],
+      "template": "val df = spark.read.parquet({{caminho|scalaString}})",
+      "note": "Cria df sem mostrar as linhas. Use df.show() para ver."
+    }
+  ],
+  "checks": [
+    {
+      "input": {
+        "caminho": "Files/vendas/2024"
+      },
+      "expect": {
+        "pyspark": "df = spark.read.parquet(\"Files/vendas/2024\")",
+        "scala": "val df = spark.read.parquet(\"Files/vendas/2024\")"
+      }
+    },
+    {
+      "input": {
+        "caminho": "/Volumes/principal/vendas/arquivos/relatório \"final\" 2024"
+      },
+      "expect": {
+        "pyspark": "df = spark.read.parquet(\"/Volumes/principal/vendas/arquivos/relatório \\\"final\\\" 2024\")",
+        "scala": "val df = spark.read.parquet(\"/Volumes/principal/vendas/arquivos/relatório \\\"final\\\" 2024\")"
+      }
+    }
+  ],
+  "reject": [
+    {
+      "caminho": ""
+    },
+    {
+      "caminho": "   "
+    },
+    {
+      "caminho": "Files/vendas\nFiles/outra"
+    },
+    {
+      "caminho": "\"Files/vendas\""
+    },
+    {
+      "caminho": "Files/vendas‮2024"
+    }
+  ]
+}

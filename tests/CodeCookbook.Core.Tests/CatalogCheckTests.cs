@@ -51,6 +51,94 @@ public class CatalogCheckTests
 
     [Theory]
     [MemberData(nameof(RecipeFiles))]
+    public void Diagnostico_de_escrita_tem_texto_exato_e_so_consulta(string file)
+    {
+        var path = Path.Combine(Repository.Root, file);
+        var recipe = Repository.Load(path);
+        if (recipe.Review?.Diagnostic is not { } diagnostic)
+        {
+            Assert.NotEqual(Effect.Write, recipe.Effect);
+            return;
+        }
+
+        using var json = Repository.Json(path);
+        var check = json.RootElement.GetProperty("checks")[0];
+        var input = Values(check.GetProperty("input"));
+        var expected = check.GetProperty("expectDiagnostic");
+        Assert.Equal(diagnostic.Variants.Count, expected.EnumerateObject().Count());
+        foreach (var (variant, target) in Pairs(diagnostic.Variants))
+        {
+            var code = RecipeRenderer.Render(recipe, variant, target, input).Code;
+            Assert.Equal(expected.GetProperty(variant.Output.Info().Id).GetString(), code);
+            foreach (var command in new[] { "MERGE", "UPDATE", "INSERT", "DELETE" })
+            {
+                Assert.DoesNotContain(command, code, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+    }
+
+    [Fact]
+    public void Catalogo_tem_as_12_tarefas_e_as_33_variantes_da_matriz()
+    {
+        // Matriz transcrita de docs/CATALOGO.md.
+        var matrix = new Dictionary<string, string>
+        {
+            ["spark.version"] = "PC",
+            ["table.read"] = "PSQCT",
+            ["file.parquet"] = "PC",
+            ["quality.duplicates"] = "PSQT",
+            ["quality.nulls"] = "PST",
+            ["window.latest"] = "PSQ",
+            ["join.missing"] = "PS",
+            ["agg.daily"] = "PST",
+            ["agg.top"] = "PS",
+            ["delta.history"] = "SQ",
+            ["delta.merge"] = "SQ",
+            ["schema.inspect"] = "PCS",
+        };
+        var letters = new Dictionary<char, Output>
+        {
+            ['P'] = Output.PySpark, ['S'] = Output.SparkSql, ['Q'] = Output.PythonSql, ['C'] = Output.Scala, ['T'] = Output.TSql,
+        };
+
+        Assert.Equal(matrix.Keys.Order(StringComparer.Ordinal), Repository.Catalog.Select(r => r.Id).Order(StringComparer.Ordinal));
+        Assert.Equal(33, Repository.Catalog.Sum(r => r.Variants.Count));
+        foreach (var (id, outputs) in matrix)
+        {
+            var recipe = Repository.Recipe(id);
+            Assert.Equal(outputs.Select(l => letters[l]).ToHashSet(), recipe.Variants.Select(v => v.Output).ToHashSet());
+            Assert.Equal(id == "delta.merge" ? Effect.Write : Effect.Read, recipe.Effect);
+            foreach (var variant in recipe.Variants)
+            {
+                Target[] targets = variant.Output == Output.TSql
+                    ? [Target.FabricWarehouse, Target.FabricEndpoint]
+                    : [Target.FabricNotebook, Target.DatabricksNotebook];
+                Assert.Equal(targets, variant.Targets);
+            }
+        }
+    }
+
+    [Fact]
+    public void Aliases_obrigatorios_do_catalogo_estao_presentes()
+    {
+        // Última coluna da matriz de docs/CATALOGO.md, lida do próprio documento.
+        var rows = File.ReadAllLines(Path.Combine(Repository.Root, "docs", "CATALOGO.md"))
+            .Where(l => l.StartsWith("| `", StringComparison.Ordinal))
+            .Select(l => l.Split('|', StringSplitOptions.TrimEntries))
+            .ToList();
+        Assert.Equal(12, rows.Count);
+        foreach (var row in rows)
+        {
+            var recipe = Repository.Recipe(row[1].Trim('`'));
+            foreach (var term in row[5].Split(", "))
+            {
+                Assert.Contains(term, recipe.Aliases, StringComparer.OrdinalIgnoreCase);
+            }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(RecipeFiles))]
     public void Entradas_rejeitadas_nao_geram_codigo_em_nenhuma_saida(string file)
     {
         var path = Path.Combine(Repository.Root, file);

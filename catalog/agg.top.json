@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 1,
+  "id": "agg.top",
+  "revision": 1,
+  "title": "Listar os valores mais frequentes",
+  "summary": "Conta cada valor da coluna e mostra os que mais se repetem. Nulo conta como um valor.",
+  "category": "agregação",
+  "aliases": [
+    "top n",
+    "mais frequentes",
+    "top 5",
+    "ranking",
+    "top 10",
+    "valores mais comuns",
+    "mais repetidos",
+    "most frequent",
+    "top values"
+  ],
+  "tags": [
+    "frequência",
+    "distribuição"
+  ],
+  "effect": "read",
+  "parameters": [
+    {
+      "id": "tabela",
+      "label": "Tabela",
+      "type": "table",
+      "required": true,
+      "example": "bronze.pedidos"
+    },
+    {
+      "id": "coluna",
+      "label": "Coluna",
+      "type": "column",
+      "required": true,
+      "example": "status",
+      "reserved": [
+        "qtd_linhas"
+      ]
+    },
+    {
+      "id": "n",
+      "label": "Quantos valores",
+      "type": "integer",
+      "required": true,
+      "example": "5",
+      "min": 1,
+      "max": 1000
+    }
+  ],
+  "variants": [
+    {
+      "output": "pyspark",
+      "targets": [
+        "fabric.notebook",
+        "databricks.notebook"
+      ],
+      "template": "from pyspark.sql import functions as F\n\nmais_frequentes = (\n    spark.table({{tabela|sparkTablePy}})\n    .groupBy({{coluna|pyColumns}})\n    .agg(F.count(F.lit(1)).alias(\"qtd_linhas\"))\n    .orderBy(F.col(\"qtd_linhas\").desc(), F.col({{coluna|pyColumns}}).asc_nulls_last())\n    .limit({{n|integer}})\n)"
+    },
+    {
+      "output": "spark-sql",
+      "targets": [
+        "fabric.notebook",
+        "databricks.notebook"
+      ],
+      "template": "SELECT {{coluna|sparkColumns}}, COUNT(*) AS qtd_linhas\nFROM {{tabela|sparkTable}}\nGROUP BY {{coluna|sparkColumns}}\nORDER BY qtd_linhas DESC, {{coluna|sparkColumns}} ASC NULLS LAST\nLIMIT {{n|integer}}"
+    }
+  ],
+  "checks": [
+    {
+      "input": {
+        "tabela": "bronze.pedidos",
+        "coluna": "status",
+        "n": "5"
+      },
+      "expect": {
+        "pyspark": "from pyspark.sql import functions as F\n\nmais_frequentes = (\n    spark.table(\"`bronze`.`pedidos`\")\n    .groupBy(\"status\")\n    .agg(F.count(F.lit(1)).alias(\"qtd_linhas\"))\n    .orderBy(F.col(\"qtd_linhas\").desc(), F.col(\"status\").asc_nulls_last())\n    .limit(5)\n)",
+        "spark-sql": "SELECT `status`, COUNT(*) AS qtd_linhas\nFROM `bronze`.`pedidos`\nGROUP BY `status`\nORDER BY qtd_linhas DESC, `status` ASC NULLS LAST\nLIMIT 5"
+      }
+    }
+  ],
+  "reject": [
+    {
+      "tabela": "bronze.pedidos",
+      "coluna": "status",
+      "n": "0"
+    },
+    {
+      "tabela": "bronze.pedidos",
+      "coluna": "status",
+      "n": "1001"
+    },
+    {
+      "tabela": "bronze.pedidos",
+      "coluna": "status",
+      "n": ""
+    },
+    {
+      "tabela": "bronze.pedidos",
+      "coluna": "QTD_LINHAS",
+      "n": "5"
+    },
+    {
+      "tabela": "bronze.pedidos",
+      "coluna": "status",
+      "n": "5.5"
+    }
+  ]
+}

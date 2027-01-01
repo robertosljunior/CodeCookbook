@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using System.Text;
 using CodeCookbook.Core.Recipes;
@@ -18,8 +19,11 @@ public enum IssueKind
 
 public sealed record ParameterIssue(string ParameterId, IssueKind Kind, string Message);
 
+/// <summary>Valor válido que merece atenção. Nunca impede a cópia.</summary>
+public sealed record ParameterAdvice(string ParameterId, string Message);
+
 /// <summary>Resultado da leitura. Sem valor e sem problema significa opcional não informado.</summary>
-public readonly record struct ParameterReading(ParameterValue? Value, ParameterIssue? Issue);
+public readonly record struct ParameterReading(ParameterValue? Value, ParameterIssue? Issue, ParameterAdvice? Advice = null);
 
 /// <summary>
 /// Converte o que a pessoa digitou em valores tipados. Nunca corrige um nome em silêncio:
@@ -30,6 +34,7 @@ public static class ParameterReader
     private const int TsqlIdentifierLimit = 128;
     private const int SparkIdentifierLimit = 255;
 
+    private static readonly SearchValues<char> PathWildcards = SearchValues.Create("*?[]{}");
     private static readonly char[] ColumnSeparators = [',', '\t', '\n'];
     private static readonly char[] Invisible = ['\u200B', '\u200C', '\u200D', '\u2060', '\uFEFF'];
 
@@ -50,7 +55,7 @@ public static class ParameterReader
         switch (parameter.Type)
         {
             case ParameterType.Table:
-                (value, error) = ReadTable(text, target);
+                (value, error) = ReadTable(text, parameter, target);
                 break;
             case ParameterType.Column:
                 (value, error) = ReadColumn(text, parameter, target);
@@ -69,14 +74,19 @@ public static class ParameterReader
                 break;
         }
 
-        return error is null
-            ? new(value, null)
-            : new(null, new ParameterIssue(parameter.Id, IssueKind.Invalid, error));
+        if (error is not null)
+        {
+            return new(null, new ParameterIssue(parameter.Id, IssueKind.Invalid, error));
+        }
+
+        var advice = parameter.Type == ParameterType.Path ? AdviseOnPath(value!.Text, target.Info().Platform) : null;
+        return new(value, null, advice is null ? null : new(parameter.Id, advice));
     }
 
     /// <summary>
     /// Confere campos que não podem coincidir, como origem e destino de um MERGE.
-    /// A comparação ignora maiúsculas porque é assim que os motores de destino resolvem nomes por padrão.
+    /// A comparação ignora maiúsculas, como o Spark faz por padrão. Em T-SQL isso depende da configuração
+    /// do item, e recusar nomes que só diferem na caixa é a escolha mais segura.
     /// </summary>
     public static ParameterIssue? CheckDistinct(
         RecipeParameter parameter, ParameterValue value, RecipeParameter other, ParameterValue otherValue)
@@ -100,7 +110,62 @@ public static class ParameterReader
             : new(parameter.Id, IssueKind.Invalid, $"“{shared}” já está em {LowerFirst(other.Label)}. Use outra coluna aqui.");
     }
 
-    private static (ParameterValue?, string?) ReadTable(string text, Target target)
+    /// <summary>
+    /// Um nome curto pode ser o final de um nome completo, porque o motor completa as partes que faltam.
+    /// O aplicativo não tem como confirmar, então só pede conferência.
+    /// </summary>
+    public static ParameterAdvice? AdviseSameTable(
+        RecipeParameter parameter, ParameterValue value, RecipeParameter other, ParameterValue otherValue)
+    {
+        ArgumentNullException.ThrowIfNull(parameter);
+        ArgumentNullException.ThrowIfNull(value);
+        ArgumentNullException.ThrowIfNull(other);
+        ArgumentNullException.ThrowIfNull(otherValue);
+
+        if (parameter.Type != ParameterType.Table || value.Parts.Count == otherValue.Parts.Count)
+        {
+            return null;
+        }
+
+        var (shorter, longer) = value.Parts.Count < otherValue.Parts.Count ? (value.Parts, otherValue.Parts) : (otherValue.Parts, value.Parts);
+        return shorter.SequenceEqual(longer.Skip(longer.Count - shorter.Count), StringComparer.OrdinalIgnoreCase)
+            ? new(parameter.Id, $"{parameter.Label} e {LowerFirst(other.Label)} podem ser a mesma tabela. Confira os nomes completos.")
+            : null;
+    }
+
+    private static string? AdviseOnPath(string path, Platform platform)
+    {
+        bool StartsWith(string prefix) => path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
+
+        if (path.StartsWith(@"\\", StringComparison.Ordinal) || (path.Length > 2 && char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2] is '\\' or '/'))
+        {
+            return "Este caminho é do Windows. O notebook só lê caminhos do ambiente de dados.";
+        }
+
+        if (platform == Platform.Databricks && (StartsWith("Files/") || StartsWith("Tables/") || StartsWith("/lakehouse/")))
+        {
+            return "Este caminho é do Fabric. No Databricks use /Volumes/catálogo/schema/volume/pasta.";
+        }
+
+        if (platform == Platform.Fabric && (StartsWith("/Volumes/") || StartsWith("dbfs:/")))
+        {
+            return "Este caminho é do Databricks. No Fabric use Files/pasta ou o caminho ABFS.";
+        }
+
+        if (platform == Platform.Fabric && StartsWith("/lakehouse/default/"))
+        {
+            return "“/lakehouse/default/” é o caminho para pandas. No Spark use Files/pasta.";
+        }
+
+        if (platform == Platform.Fabric && StartsWith("Tables/"))
+        {
+            return "“Tables/” guarda tabelas Delta. Para ler uma delas, use a receita “Ler uma tabela”.";
+        }
+
+        return path.AsSpan().ContainsAny(PathWildcards) ? "No caminho, os sinais * ? [ ] { } funcionam como curingas." : null;
+    }
+
+    private static (ParameterValue?, string?) ReadTable(string text, RecipeParameter parameter, Target target)
     {
         var normalized = text.Normalize(NormalizationForm.FormC);
         if (HasDelimiter(normalized))
@@ -126,13 +191,27 @@ public static class ParameterReader
             }
         }
 
-        var info = target.Info();
-        if (parts.Length > info.MaxTableParts)
+        if (ExplainPartCount(parts.Length, parameter, target.Info()) is { } tooMany)
         {
-            return (null, $"{info.ShortLabel} aceita até {info.MaxTableParts} partes ({info.TableConvention}). Este nome tem {parts.Length}.");
+            return (null, tooMany);
         }
 
         return (new(ParameterType.Table, string.Join('.', parts), parts), null);
+    }
+
+    private static string? ExplainPartCount(int count, RecipeParameter parameter, TargetInfo target)
+    {
+        if (count > target.MaxTableParts)
+        {
+            // O Fabric aceita item.schema.tabela em T-SQL. O limite de duas partes é desta versão do aplicativo.
+            return target.IsTSql
+                ? $"Em T-SQL, esta versão aceita {target.TableConvention}. Conecte-se ao item que tem a tabela e use só essas partes."
+                : $"{target.ShortLabel} aceita até {target.MaxTableParts} partes ({target.TableConvention}). Este nome tem {count}.";
+        }
+
+        return count > parameter.MaxParts
+            ? $"Esta receita aceita até {parameter.MaxParts} partes e o nome tem {count}. Deixe o lakehouse como padrão do notebook e use schema.tabela."
+            : null;
     }
 
     private static (ParameterValue?, string?) ReadColumn(string text, RecipeParameter parameter, Target target)
@@ -171,7 +250,7 @@ public static class ParameterReader
             {
                 return (null, string.Equals(seen[name], name, StringComparison.Ordinal)
                     ? $"“{name}” está repetida na lista."
-                    : $"“{name}” repete “{seen[name]}”. Maiúsculas não diferenciam colunas.");
+                    : $"“{name}” repete “{seen[name]}”. Informe cada coluna uma única vez.");
             }
         }
 
@@ -221,8 +300,15 @@ public static class ParameterReader
             return "Use uma única linha.";
         }
 
-        return text.Any(char.IsControl) ? "Há um caractere de controle invisível no texto. Digite o valor de novo." : null;
+        return text.Any(IsHidden) ? "Há um caractere invisível no texto. Digite o valor de novo." : null;
     }
+
+    /// <summary>
+    /// Controles, separadores de linha Unicode e marcas de direção de texto. As marcas fazem o código
+    /// exibido diferir do executado, e o compilador Scala as recusa.
+    /// </summary>
+    private static bool IsHidden(char c) =>
+        char.IsControl(c) || Invisible.Contains(c) || c is '\u2028' or '\u2029' or (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069');
 
     private static string? ExplainColumn(string name, RecipeParameter parameter, Target target)
     {
@@ -262,7 +348,7 @@ public static class ParameterReader
     /// <summary>Recorte do P0: letra ou sublinhado no início, depois letras, algarismos e sublinhado.</summary>
     private static string? ExplainIdentifier(string name, Target target)
     {
-        var limit = target is Target.FabricWarehouse or Target.FabricEndpoint ? TsqlIdentifierLimit : SparkIdentifierLimit;
+        var limit = target.Info().IsTSql ? TsqlIdentifierLimit : SparkIdentifierLimit;
         if (name.Length > limit)
         {
             return $"O nome tem {name.Length} caracteres e o destino aceita até {limit}.";

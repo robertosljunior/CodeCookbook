@@ -141,6 +141,11 @@ public static partial class RecipeReader
                 errors.Add($"Os limites do campo “{parameter.Id}” estão invertidos.");
             }
 
+            if (parameter.MaxParts is { } parts && (parameter.Type != ParameterType.Table || parts < 1))
+            {
+                errors.Add($"O limite de partes do campo “{parameter.Id}” só vale para tabelas e começa em 1.");
+            }
+
             if (parameter.Type == ParameterType.Text && recipe.Origin == RecipeOrigin.Factory)
             {
                 errors.Add($"O campo “{parameter.Id}” usa texto livre, permitido somente em receitas pessoais.");
@@ -350,7 +355,37 @@ public static partial class RecipeReader
                 DistinctFrom = Strings(element, "distinctFrom"),
                 Min = Int(element, "min"),
                 Max = Int(element, "max"),
+                MaxParts = Int(element, "maxParts"),
+                ByTarget = ReadHints(element),
             };
+        }
+
+        private FrozenDictionary<Target, ParameterHint> ReadHints(JsonElement element)
+        {
+            if (!element.TryGetProperty("byTarget", out var hints) || hints.ValueKind == JsonValueKind.Null)
+            {
+                return FrozenDictionary<Target, ParameterHint>.Empty;
+            }
+
+            if (hints.ValueKind != JsonValueKind.Object)
+            {
+                errors.Add("O campo byTarget precisa ser um objeto.");
+                return FrozenDictionary<Target, ParameterHint>.Empty;
+            }
+
+            var byTarget = new Dictionary<Target, ParameterHint>();
+            foreach (var item in hints.EnumerateObject())
+            {
+                if (!Vocabulary.TryParseTarget(item.Name, out var target) || item.Value.ValueKind != JsonValueKind.Object)
+                {
+                    errors.Add($"byTarget tem uma entrada inválida em “{item.Name}”.");
+                    continue;
+                }
+
+                byTarget[target] = new(String(item.Value, "example"), String(item.Value, "help"));
+            }
+
+            return byTarget.ToFrozenDictionary();
         }
 
         private List<RecipeVariant> ReadVariants(JsonElement parent, string name, bool hasParameters)

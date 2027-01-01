@@ -48,7 +48,12 @@ public sealed record TargetInfo(
     string Label,
     string ShortLabel,
     int MaxTableParts,
-    string TableConvention);
+    string TableConvention,
+    string TableHelp = "")
+{
+    /// <summary>Destinos com motor T-SQL, que têm regras próprias para nomes.</summary>
+    public bool IsTSql => Target is Target.FabricWarehouse or Target.FabricEndpoint;
+}
 
 public sealed record OutputInfo(Output Output, string Id, string Label);
 
@@ -60,6 +65,9 @@ public sealed record PlatformInfo(Platform Platform, string Id, string Label);
 /// </summary>
 public static class Vocabulary
 {
+    // O mesmo texto pode ser lakehouse.tabela no Spark. Em T-SQL a primeira parte é sempre um schema.
+    private const string SchemaHelp = "Use schema.tabela. Em lakehouse sem schemas, o schema é dbo.";
+
     public static IReadOnlyList<PlatformInfo> Platforms { get; } =
     [
         new(Platform.Fabric, "fabric", "Microsoft Fabric"),
@@ -72,9 +80,9 @@ public static class Vocabulary
         new(Target.FabricNotebook, "fabric.notebook", Platform.Fabric, "Notebook Spark do Fabric", "Notebook Fabric", 4,
             "workspace.lakehouse.schema.tabela"),
         new(Target.FabricWarehouse, "fabric.warehouse", Platform.Fabric, "Fabric Warehouse", "Warehouse", 2,
-            "schema.tabela"),
+            "schema.tabela", SchemaHelp),
         new(Target.FabricEndpoint, "fabric.endpoint", Platform.Fabric, "SQL analytics endpoint do Lakehouse", "Endpoint SQL", 2,
-            "schema.tabela"),
+            "schema.tabela", SchemaHelp),
         new(Target.DatabricksNotebook, "databricks.notebook", Platform.Databricks, "Notebook Databricks", "Notebook Databricks", 3,
             "catálogo.schema.tabela"),
         new(Target.Generic, "generic", Platform.None, "Sem destino definido", "Sem destino", 4,
@@ -152,7 +160,7 @@ public static class Vocabulary
         (Output.SparkSql, Target.DatabricksNotebook) => "Célula SQL (%sql)",
         (Output.SparkSql, _) => "Célula Spark SQL (%%sql)",
         (Output.Scala, Target.Generic) => "Célula Scala",
-        (Output.Scala, Target.DatabricksNotebook) => "Célula Scala (%scala)",
+        (Output.Scala, Target.DatabricksNotebook) => "Célula Scala (%scala), fora do serverless",
         (Output.Scala, _) => "Célula Spark Scala (%%spark)",
         (Output.TSql, Target.FabricWarehouse) => "Editor SQL do Warehouse",
         (Output.TSql, Target.FabricEndpoint) => "Editor SQL do endpoint",

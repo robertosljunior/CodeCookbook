@@ -3,7 +3,7 @@
   "id": "spark.version",
   "revision": 1,
   "title": "Ver a versão do Spark",
-  "summary": "Mostra a versão do Spark da sessão atual do notebook.",
+  "summary": "Mostra a versão do Apache Spark na sessão atual, não o número do runtime da plataforma.",
   "category": "exploração",
   "aliases": [
     "spark.version",
