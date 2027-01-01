@@ -55,11 +55,66 @@ internal static class QuotedText
                 {
                     return problem;
                 }
+
+                if (InnerText(code, literal, place, output) is { } inner && !HasLoneQuote(parameter.Example, code[inner.ContentEnd])
+                    && Explain(text, parameter.Example, code, inner, output, endsLiteral: place + 1 == inner.ContentEnd) is { } innerProblem)
+                {
+                    return innerProblem;
+                }
             }
         }
 
         return null;
     }
+
+    /// <summary>
+    /// O <c>'São Paulo'</c> de <c>df.filter("cidade = 'São Paulo'")</c>. Só o argumento direto de <c>spark.sql</c> é lido
+    /// como SQL, mas um par de aspas dentro de outro quase sempre é um texto de SQL ou JSON, e a regra é a mesma.
+    /// </summary>
+    private static CodeLiteral? InnerText(string code, CodeLiteral outer, int place, Output output)
+    {
+        if (output is Output.SparkSql or Output.TSql || outer.IsNested || outer.Has(LiteralTraits.HoldsSql))
+        {
+            return null;
+        }
+
+        foreach (var quote in "'\"")
+        {
+            if (quote == code[outer.ContentEnd] && !outer.Has(LiteralTraits.Triple))
+            {
+                continue;
+            }
+
+            var opening = -1;
+            for (var i = outer.ContentStart; i < outer.ContentEnd; i++)
+            {
+                if (code[i] == '\\' && !outer.Has(LiteralTraits.Raw))
+                {
+                    i++;
+                }
+                else if (code[i] == quote && opening >= 0)
+                {
+                    if (opening < place && place < i)
+                    {
+                        return new(opening, opening + 1, i, i + 1, LiteralTraits.Nested);
+                    }
+
+                    opening = -1;
+                }
+                else if (code[i] == quote && (i == outer.ContentStart || !char.IsLetterOrDigit(code[i - 1])))
+                {
+                    // O apóstrofo de "copo d'água" não abre um texto.
+                    opening = i;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>O trecho original já tinha a aspa sozinha, então quem preenche cuida dela do mesmo jeito.</summary>
+    private static bool HasLoneQuote(string example, char quote) =>
+        example.Replace(new string(quote, 2), "", StringComparison.Ordinal).Contains(quote, StringComparison.Ordinal);
 
     private static string? Explain(string text, string example, string code, CodeLiteral literal, Output output, bool endsLiteral)
     {

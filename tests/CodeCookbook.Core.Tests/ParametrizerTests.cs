@@ -190,10 +190,14 @@ public sealed class ParametrizerTests
     [InlineData("SELECT 1 FROM «bronze.vendas»", Output.SparkSql, ParameterType.Table, "Um nome com acento ou reservado sai com crases.")]
     [InlineData("SELECT 1 FROM «dbo.vendas»", Output.TSql, ParameterType.Table, "Um nome com acento ou reservado sai com colchetes.")]
     [InlineData("df.limit(«100»)", Output.PySpark, ParameterType.Integer, "")]
-    public void O_que_acontece_com_os_delimitadores_e_explicado(string marked, Output output, ParameterType type, string expected)
+    [InlineData("SELECT vendas.total FROM «bronze.vendas»", Output.SparkSql, ParameterType.Table,
+        "Um nome com acento ou reservado sai com crases. O prefixo vendas. continua igual nas colunas. Escreva AS vendas depois da tabela para ele valer com qualquer nome.")]
+    [InlineData("SELECT vendas.total FROM «bronze.vendas» AS vendas", Output.SparkSql, ParameterType.Table, "Um nome com acento ou reservado sai com crases.")]
+    [InlineData("SELECT bronze.vendas.total FROM «bronze.vendas»", Output.SparkSql, ParameterType.Table, "Um nome com acento ou reservado sai com crases.")]
+    public void O_que_acontece_em_volta_do_trecho_e_explicado(string marked, Output output, ParameterType type, string expected)
     {
         var (code, start, length) = Selection(marked);
-        Assert.Equal(expected, Parametrizer.ExplainDelimiters(code, start, length, type, output));
+        Assert.Equal(expected, Parametrizer.ExplainSurroundings(code, start, length, type, output));
     }
 
     [Fact]
@@ -202,12 +206,47 @@ public sealed class ParametrizerTests
         Assert.Equal("df.groupBy(\"uf\").count().orderBy(\"{{x|plain}}\")", ExtractAll("df.groupBy(\"uf\").count().orderBy(\"«count»\")", Output.PySpark));
         Assert.Equal("F.col(\"{{x|plain}}\").cast(\"date\")", ExtractAll("F.col(\"«date»\").cast(\"date\")", Output.PySpark));
         Assert.Equal("SELECT CAST({{x|sparkName}} AS date), max({{x|sparkName}}) FROM t", ExtractAll("SELECT CAST(«date» AS date), max(date) FROM t", Output.SparkSql));
+    }
 
-        static string ExtractAll(string marked, Output output)
-        {
-            var (code, start, length) = Selection(marked);
-            return Parametrizer.Apply(code, Parametrizer.Extract(code, start, length, output, "x", ParameterType.Column, everywhere: true));
-        }
+    [Theory]
+    [InlineData(
+        "from pyspark.sql.functions import year\ndf.withColumn(\"year\", year(\"data\")).groupBy(\"«year»\")", Output.PySpark,
+        "from pyspark.sql.functions import year\ndf.withColumn(\"{{x|plain}}\", year(\"data\")).groupBy(\"{{x|plain}}\")")]
+    [InlineData("SELECT DATEPART(month, d) AS «month» FROM t GROUP BY DATEPART(month, d)", Output.TSql, "SELECT DATEPART(month, d) AS {{x|tsqlName}} FROM t GROUP BY DATEPART(month, d)")]
+    [InlineData("SELECT date_trunc('month', d) AS «month», d + INTERVAL 1 month FROM t", Output.SparkSql, "SELECT date_trunc('month', d) AS {{x|sparkName}}, d + INTERVAL 1 month FROM t")]
+    [InlineData("df.groupBy(F.date_trunc(\"month\", \"d\").alias(\"«month»\"))", Output.PySpark, "df.groupBy(F.date_trunc(\"month\", \"d\").alias(\"{{x|plain}}\"))")]
+    [InlineData("df.select(\"«uf»\").where(F.col(\"uf\") == \"uf\")", Output.PySpark, "df.select(\"{{x|plain}}\").where(F.col(\"{{x|plain}}\") == \"uf\")")]
+    public void Importacao_unidade_de_tempo_e_valor_com_o_nome_da_coluna_nao_mudam_junto(string marked, Output output, string expected) =>
+        Assert.Equal(expected, ExtractAll(marked, output));
+
+    /// <summary>Com o valor original tudo parece certo, então a conferência usa outro nome de tabela.</summary>
+    [Theory]
+    [InlineData("vendas = spark.table(\"«vendas»\")\ndisplay(vendas.limit(10))", Output.PySpark, "vendas = spark.table(\"lake.nova\")\ndisplay(vendas.limit(10))")]
+    [InlineData("val vendas = spark.table(\"«vendas»\")\nvendas.show()", Output.Scala, "val vendas = spark.table(\"lake.nova\")\nvendas.show()")]
+    [InlineData(
+        "a = spark.table(\"«vendas»\")\nb = spark.sql(\"SELECT vendas.id FROM vendas\")", Output.PySpark,
+        "a = spark.table(\"lake.nova\")\nb = spark.sql(\"SELECT lake.nova.id FROM lake.nova\")")]
+    [InlineData(
+        "SELECT vendas.total, c.nome FROM «vendas» JOIN c ON vendas.c_id = c.id", Output.SparkSql,
+        "SELECT lake.nova.total, c.nome FROM lake.nova JOIN c ON lake.nova.c_id = c.id")]
+    [InlineData("SELECT vendas.total FROM «vendas» JOIN vendas.itens ON 1 = 1", Output.TSql, "SELECT lake.nova.total FROM lake.nova JOIN vendas.itens ON 1 = 1")]
+    public void Trocar_a_tabela_leva_junto_so_o_que_se_refere_a_ela(string marked, Output output, string expected)
+    {
+        var template = ExtractAll(marked, output, ParameterType.Table);
+        Assert.Equal(expected, Render(template, output, new() { Id = "x", Label = "X", Type = ParameterType.Table, Example = "vendas" }, "lake.nova"));
+    }
+
+    [Theory]
+    [InlineData("df = spark.sql(\"SELECT 1 FROM t WHERE status = \\\"«aberto»\\\"\")", Output.PySpark)]
+    [InlineData("val df = spark.sql(\"SELECT 1 FROM t WHERE status = \\\"«aberto»\\\"\")", Output.Scala)]
+    public void Texto_entre_aspas_com_escape_e_valor_e_nao_nome(string marked, Output output)
+    {
+        var (code, start, length) = Selection(marked);
+        Assert.Equal(ParameterType.Text, Parametrizer.Suggest(code, start, length, output)!.Type);
+
+        // Mesmo escolhendo Coluna à mão, o valor não pode ganhar crases.
+        Assert.Contains("\\\"{{x|plain}}\\\"", ExtractAll(marked, output), StringComparison.Ordinal);
+        Assert.Contains("\\\"{{x|plain}}\\\"", ExtractAll(marked, output, ParameterType.Text), StringComparison.Ordinal);
     }
 
     /// <summary>O mesmo texto com escape pode ter outro valor em outro lugar. Só vale a ocorrência equivalente.</summary>
@@ -237,6 +276,13 @@ public sealed class ParametrizerTests
     [InlineData("x = r\"C:\\«dados»\\x\"", Output.PySpark, "novo\\2024", null)]
     [InlineData("x = r\"C:\\«dados»\"", Output.PySpark, "novo\\", "barra invertida")]
     [InlineData("x = \"a\\tb «fim\\n»\"", Output.PySpark, "outro\\t", null)]
+    [InlineData("df.filter(\"cidade = '«São Paulo»'\")", Output.PySpark, "Santa Bárbara d'Oeste", "aspa simples")]
+    [InlineData("df.filter(\"cidade = '«São Paulo»'\")", Output.Scala, "x' OR '1'='1", "aspa simples")]
+    [InlineData("df.filter(\"cidade = '«São Paulo»'\")", Output.PySpark, "Natal", null)]
+    [InlineData("q = \"\"\"SELECT 1 FROM t WHERE a = 'x' AND cidade = '«São Paulo»'\"\"\"", Output.PySpark, "d'água", "aspa simples")]
+    [InlineData("q = \"\"\"SELECT 1 FROM t WHERE cidade = \"«São Paulo»\" \"\"\"", Output.PySpark, "5\" pol", "aspa dupla")]
+    [InlineData("x = '{\"cidade\": \"«São Paulo»\"}'", Output.PySpark, "5\" pol", "aspa dupla")]
+    [InlineData("x = \"copo d'água em «São Paulo» e d'outro\"", Output.PySpark, "Santa Bárbara d'Oeste", null)]
     public void Valor_que_mudaria_o_codigo_ao_redor_e_recusado(string marked, Output output, string typed, string? expected)
     {
         var (code, start, length) = Selection(marked);
@@ -525,6 +571,12 @@ public sealed class ParametrizerTests
         {
             yield return (match.Index, match.Length);
         }
+    }
+
+    private static string ExtractAll(string marked, Output output, ParameterType type = ParameterType.Column)
+    {
+        var (code, start, length) = Selection(marked);
+        return Parametrizer.Apply(code, Parametrizer.Extract(code, start, length, output, "x", type, everywhere: true));
     }
 
     private static (string Code, int Start, int Length) Selection(string marked)

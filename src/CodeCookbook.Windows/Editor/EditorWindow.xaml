@@ -124,7 +124,7 @@
               </WrapPanel>
               <CheckBox Content="{Binding NewParameter.EverywhereLabel}" IsChecked="{Binding NewParameter.Everywhere}" Style="{StaticResource CheckRow}" Margin="0,0,0,6"
                         Visibility="{Binding NewParameter.HasOthers, Converter={StaticResource BoolToVisibility}}" AutomationProperties.AutomationId="Editor.TrocarTodas" />
-              <TextBlock Text="{Binding NewParameterNote}" Style="{StaticResource Caption}" Margin="1,0,0,6" Visibility="{Binding NewParameterNote, Converter={StaticResource TextVisibility}}" AutomationProperties.AutomationId="Editor.NotaAspas" />
+              <TextBlock Text="{Binding NewParameterNote}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="1,0,0,6" Visibility="{Binding NewParameterNote, Converter={StaticResource TextVisibility}}" AutomationProperties.AutomationId="Editor.NotaAspas" />
               <c:LiveText Text="{Binding NewParameterProblem}" Style="{StaticResource Problem}" Margin="1,0,0,6" />
               <StackPanel Orientation="Horizontal">
                 <Button Content="Criar campo" Command="{Binding ConfirmParameter}" Style="{StaticResource PrimaryButton}" Padding="13,5" AutomationProperties.AutomationId="Editor.CriarCampo" />

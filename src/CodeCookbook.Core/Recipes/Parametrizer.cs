@@ -8,7 +8,7 @@ namespace CodeCookbook.Core.Recipes;
 public readonly record struct TextEdit(int Start, int Length, string Replacement);
 
 /// <summary>Palpite para o trecho selecionado. A pessoa pode mudar tudo antes de confirmar.</summary>
-public sealed record ParameterSuggestion(string Value, ParameterType Type, string Label, int Occurrences);
+public sealed record ParameterSuggestion(string Value, ParameterType Type, int Occurrences);
 
 /// <summary>
 /// Transforma trechos de um código em campos, e campos de volta em texto. Com o mesmo valor do trecho
@@ -26,7 +26,7 @@ public static class Parametrizer
         }
 
         var type = map.GuessType(pick);
-        return new(map.ValueOf(pick, type), type, DefaultLabel(type), map.FindAll(pick, type).Count);
+        return new(map.ValueOf(pick, type), type, map.FindAll(pick, type).Count);
     }
 
     /// <summary>
@@ -62,8 +62,8 @@ public static class Parametrizer
         return map.Select(start, length) is { } pick ? map.ExplainMismatch(pick, type) : null;
     }
 
-    /// <summary>Diz o que acontece com aspas e delimitadores do trecho. Vazio quando não há nenhum.</summary>
-    public static string ExplainDelimiters(string code, int start, int length, ParameterType type, Output output)
+    /// <summary>Diz o que acontece com o que cerca o trecho: aspas, delimitadores e prefixos de coluna. Vazio quando não há nada a dizer.</summary>
+    public static string ExplainSurroundings(string code, int start, int length, ParameterType type, Output output)
     {
         var map = new CodeMap(code, output);
         if (map.Select(start, length) is not { } pick)
@@ -72,7 +72,7 @@ public static class Parametrizer
         }
 
         var slot = map.Locate(pick, type);
-        return slot.Format switch
+        var delimiters = slot.Format switch
         {
             "pyString" or "scalaString" or "sparkString" or "tsqlString" or "pyColumns" or "scalaColumns" =>
                 "As aspas ao redor entram na troca e passam a ser geradas pelo campo.",
@@ -84,6 +84,9 @@ public static class Parametrizer
                 "As aspas ao redor continuam no código.",
             _ => "",
         };
+        return type == ParameterType.Table && map.PrefixLeftBehind(pick) is { } prefix
+            ? $"{delimiters} O prefixo {prefix}. continua igual nas colunas. Escreva AS {prefix} depois da tabela para ele valer com qualquer nome.".TrimStart()
+            : delimiters;
     }
 
     /// <summary>O valor que o campo deve ter para reproduzir o código atual.</summary>

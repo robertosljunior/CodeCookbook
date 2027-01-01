@@ -30,6 +30,12 @@ internal sealed partial class CodeMap
     private static readonly string[] ValueContexts =
         ["==", "!=", "<", ">", "<=", ">=", "lit(", "isin(", "contains(", "startswith(", "endswith(", "like(", "concat_ws(", "fillna(", "otherwise("];
 
+    /// <summary>Unidades de tempo, que nas funções de data não são nomes de colunas.</summary>
+    private static readonly FrozenSet<string> TimeUnits = FrozenSet.Create(
+        StringComparer.OrdinalIgnoreCase,
+        "year", "years", "yyyy", "yy", "quarter", "qq", "month", "months", "mm", "week", "weeks", "wk", "ww", "isoweek", "day", "days", "dd",
+        "dayofyear", "dy", "weekday", "dw", "hour", "hours", "hh", "minute", "minutes", "mi", "second", "seconds", "ss", "millisecond", "ms");
+
     private readonly string code;
     private readonly Output output;
     private readonly IReadOnlyList<CodeLiteral> literals;
@@ -88,7 +94,7 @@ internal sealed partial class CodeMap
     public ParameterType GuessType(Pick pick)
     {
         var text = Text(pick);
-        var isQuoted = Enclosing(pick) is { } outer && !outer.Has(LiteralTraits.HoldsSql);
+        var isQuoted = (Enclosing(pick) is { } outer && !outer.Has(LiteralTraits.HoldsSql)) || IsEscapedText(pick);
 
         // Entre aspas um número pode ser um código, como um CEP, e perderia os zeros à esquerda.
         if (!isQuoted && int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number > 0 && text[0] != '0')
@@ -97,7 +103,7 @@ internal sealed partial class CodeMap
         }
 
         // Em isin("SP", "RJ") a lista é de valores, que podem ter espaços e acentos.
-        var isValue = IsValue(pick);
+        var isValue = IsValue(pick) || IsTimeUnit(pick);
         if (!isValue && IsListOfNames(pick) && !code.AsSpan(0, pick.Start).TrimEnd().EndsWith("isin(", StringComparison.OrdinalIgnoreCase))
         {
             return ParameterType.Columns;
@@ -200,6 +206,33 @@ internal sealed partial class CodeMap
         }
 
         return places;
+    }
+
+    /// <summary>
+    /// O <c>vendas</c> de <c>SELECT vendas.total FROM bronze.vendas</c>, que não acompanha a troca da tabela.
+    /// Nulo quando não existe ou quando é um apelido, que continua valendo.
+    /// </summary>
+    public string? PrefixLeftBehind(Pick pick)
+    {
+        var parts = Undelimited(Text(pick)).Split('.');
+        var name = parts[^1];
+        if (parts.Length < 2 || !IsName(name) || Regex.IsMatch(code[pick.End..], $@"\A\s+(?:as\s+)?[\[`""]?{Regex.Escape(name)}\b", RegexOptions.IgnoreCase))
+        {
+            return null;
+        }
+
+        for (var at = code.IndexOf(name, StringComparison.Ordinal); at >= 0; at = code.IndexOf(name, at + name.Length, StringComparison.Ordinal))
+        {
+            var place = new Pick(at, at + name.Length);
+            var (start, end) = IsInsideDelimiters(place) ? (place.Start - 1, place.End + 1) : (place.Start, place.End);
+            if (end < code.Length && code[end] == '.' && (start == 0 || !(IsNameCharacter(code[start - 1]) || code[start - 1] == '.'))
+                && IsSql(place) && !FollowsTableWord(start))
+            {
+                return name;
+            }
+        }
+
+        return null;
     }
 
     private static bool IsName(string text) => text.Length > 0 && !char.IsAsciiDigit(text[0]) && text.All(IsNameCharacter);
@@ -360,7 +393,7 @@ internal sealed partial class CodeMap
     {
         if (Whole(pick) is not { } literal)
         {
-            return false;
+            return IsEscapedText(pick);
         }
 
         if (IsSqlOutput || literal.IsNested)
@@ -379,6 +412,25 @@ internal sealed partial class CodeMap
 
         return OptionValue().IsMatch(code[Math.Max(0, literal.Start - 200)..literal.Start]);
     }
+
+    /// <summary>Em <c>spark.sql("... = \"aberto\"")</c>, um texto do SQL cujas aspas precisaram de escape.</summary>
+    private bool IsEscapedText(Pick pick) =>
+        pick.Start > 1 && pick.End + 1 < code.Length
+        && code[pick.Start - 1] is '"' or '\''
+        && (code[pick.Start - 2], code[pick.End], code[pick.End + 1]) == ('\\', '\\', code[pick.Start - 1])
+        && Enclosing(pick) is { } literal && literal.Has(LiteralTraits.HoldsSql) && !literal.Has(LiteralTraits.Raw);
+
+    /// <summary>Em DATEPART(month, data) e date_trunc("month", data), o trecho é uma unidade de tempo.</summary>
+    private bool IsTimeUnit(Pick pick)
+    {
+        var end = Whole(pick) is { } literal ? literal.Start : pick.Start;
+        return TimeUnits.Contains(Text(pick)) && TimeUnitPlace().IsMatch(code[Math.Max(0, end - 200)..end]);
+    }
+
+    [GeneratedRegex(
+        @"(?:\b(?:date(?:part|name|add|diff|diff_big|trunc|_trunc|_part|_bucket|_add|_diff)|timestamp(?:add|diff)|extract)\(\s*|\btrunc\([^()]*,\s*|\binterval\s+(?:'[^']*'|\S+)\s+)\z",
+        RegexOptions.IgnoreCase)]
+    private static partial Regex TimeUnitPlace();
 
     /// <summary>Palavra da linguagem escrita sem delimitador, como DESC em T-SQL. Não é um nome.</summary>
     private bool IsKeyword(string text) =>
@@ -482,7 +534,7 @@ internal sealed partial class CodeMap
     /// </summary>
     private bool IsWholeName(Pick pick) =>
         (pick.Start == 0 || !(IsNameCharacter(code[pick.Start - 1]) || code[pick.Start - 1] is '@' or '#' or '$' or ':' or '{' or '`' or '['))
-        && (pick.End == code.Length || !(IsNameCharacter(code[pick.End]) || code[pick.End] is '}' or '`' or ']'));
+        && (pick.End == code.Length || !(IsNameCharacter(code[pick.End]) || code[pick.End] is '}' or '`' or ']' or '\\'));
 
     /// <summary>
     /// Só assume as aspas quando sabe escrever o mesmo texto de novo. Interpolação e escapes como \n ficam como
@@ -524,18 +576,34 @@ internal sealed partial class CodeMap
     private bool IsSameThing(Pick place, Pick pick, ParameterType type)
     {
         var (first, last) = (code[place.Start], code[place.End - 1]);
-        if ((place.Start > 0 && Continues(code[place.Start - 1], first)) || (place.End < code.Length && Continues(code[place.End], last)))
+        if ((place.Start > 0 && Continues(code[place.Start - 1], first))
+            || (place.End < code.Length && Continues(code[place.End], last) && !(type == ParameterType.Table && IsColumnPrefix(place, pick))))
+        {
+            return false;
+        }
+
+        // Em vendas = spark.table("vendas"), a variável e a tabela só têm o mesmo nome.
+        if (!IsSqlOutput && output != Output.Text && type != ParameterType.Integer && (Enclosing(place) is null) != (Enclosing(pick) is null))
+        {
+            return false;
+        }
+
+        if (type is ParameterType.Table or ParameterType.Column or ParameterType.Columns && IsValue(place) && !IsValue(pick))
         {
             return false;
         }
 
         return !markers.Any(m => place.Start < m.End && m.Start < place.End)
             && !literals.Any(l => Cuts(l, place.Start, place.End))
-            && !(type == ParameterType.Column && ((IsCall(place) && !IsCall(pick)) || IsCastType(place)));
+            && !(type == ParameterType.Column && ((IsCall(place) && !IsCall(pick)) || IsCastType(place) || (IsTimeUnit(place) && !IsTimeUnit(pick))));
 
         bool Continues(char neighbor, char edge) =>
             (IsNameCharacter(edge) && IsNameCharacter(neighbor)) || (neighbor == '.' && type is ParameterType.Table or ParameterType.Integer);
     }
+
+    /// <summary>Em SELECT vendas.total FROM vendas, o prefixo da coluna acompanha a tabela. Em JOIN vendas.itens, vendas é um schema.</summary>
+    private bool IsColumnPrefix(Pick place, Pick pick) =>
+        code[place.End] == '.' && IsSql(place) && !FollowsTableWord(place.Start) && FollowsTableWord(pick.Start);
 
     /// <summary>Em df.count() e COUNT(x), o nome é de uma função, mesmo que exista uma coluna igual.</summary>
     private bool IsCall(Pick place) => code.AsSpan(place.End).TrimStart(' ').StartsWith("(");

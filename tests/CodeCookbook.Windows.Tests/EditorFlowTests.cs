@@ -101,6 +101,48 @@ public sealed class EditorFlowTests : IDisposable
         Assert.False(editor.HasParameters);
     }
 
+    /// <summary>Aceitar duas vezes o nome sugerido não pode juntar duas tabelas em um campo só.</summary>
+    [Fact]
+    public void Cada_valor_ganha_o_seu_campo_e_o_mesmo_valor_volta_ao_que_ja_existe()
+    {
+        const string Code = "a = spark.table(\"bronze.pedidos\").join(spark.table(\"prata.clientes\"), \"id\")\nb = spark.table(\"bronze.pedidos\")";
+        var editor = Open(new(EditorIntent.New, null));
+        ApplyEdits(editor);
+        editor.Code = Code;
+
+        Begin("bronze.pedidos");
+        editor.NewParameter!.Everywhere = false;
+        editor.ConfirmParameter.Execute(null);
+
+        Begin("prata.clientes");
+        Assert.Equal("Tabela 2", editor.NewParameter!.Label);
+        editor.ConfirmParameter.Execute(null);
+
+        Begin("bronze.pedidos");
+        Assert.Equal("Tabela", editor.NewParameter!.Label);
+        Assert.DoesNotContain("já existe", editor.NewParameterNote, StringComparison.Ordinal);
+        editor.ConfirmParameter.Execute(null);
+
+        Assert.Equal(["Tabela", "Tabela 2"], editor.Parameters.Select(p => p.Label));
+        Assert.Equal(
+            "a = spark.table(\"{{tabela|sparkName}}\").join(spark.table(\"{{tabela_2|sparkName}}\"), \"id\")\nb = spark.table(\"{{tabela|sparkName}}\")",
+            editor.Code);
+        Assert.Equal(Code, editor.Preview!.Result.Code);
+
+        // Quem escreve o nome de um campo que já existe quer ligar os dois, e o editor diz o que isso causa.
+        Begin("id");
+        editor.NewParameter!.Type = ParameterType.Table;
+        Assert.Equal("Tabela 3", editor.NewParameter.Label);
+        editor.NewParameter.Label = "tabela";
+        Assert.Contains("O campo Tabela já existe com o exemplo bronze.pedidos.", editor.NewParameterNote, StringComparison.Ordinal);
+
+        void Begin(string text)
+        {
+            editor.SetSelection(editor.Code.LastIndexOf(text, StringComparison.Ordinal), text.Length);
+            editor.ParametrizeCommand.Execute(null);
+        }
+    }
+
     [Fact]
     public void Tipo_que_nao_aceita_o_trecho_explica_e_nao_cria_o_campo()
     {

@@ -127,18 +127,19 @@ public sealed class TargetOption(Target target, bool isSelected, Action<Target, 
 /// <summary>Formulário de "Transformar em parâmetro". Nada muda no código até a confirmação.</summary>
 public sealed class NewParameter : ObservableObject
 {
+    private readonly Func<ParameterType, string> suggestLabel;
     private readonly Action onChanged;
     private string label;
     private ParameterType type;
     private bool everywhere;
     private bool labelWasTyped;
 
-    public NewParameter(ParameterSuggestion suggestion, int start, int length, Action onChanged)
+    public NewParameter(ParameterSuggestion suggestion, int start, int length, Func<ParameterType, string> suggestLabel, Action onChanged)
     {
         Types = [.. ParameterTypes.All.Select(t => new Choice(ParameterTypes.Label(t), () => t == type, () => Type = t))];
-        this.onChanged = onChanged;
+        (this.suggestLabel, this.onChanged) = (suggestLabel, onChanged);
         (Start, Length) = (start, length);
-        label = suggestion.Label;
+        label = suggestLabel(suggestion.Type);
         type = suggestion.Type;
         Occurrences = suggestion.Occurrences;
         everywhere = suggestion.Occurrences > 1 && type is not (ParameterType.Integer or ParameterType.Text);
@@ -179,7 +180,7 @@ public sealed class NewParameter : ObservableObject
 
             if (!labelWasTyped)
             {
-                label = Parametrizer.DefaultLabel(value);
+                label = suggestLabel(value);
                 Notify(nameof(Label));
             }
 
@@ -755,9 +756,37 @@ public sealed class EditorViewModel : ObservableObject
             return;
         }
 
-        NewParameter = new(suggestion, selection.Start, selection.Length, Refresh);
+        var (start, length) = selection;
+        NewParameter = new(suggestion, start, length, type => SuggestLabel(type, Parametrizer.ValueOf(current.Code, start, length, type, current.Output)), Refresh);
         FocusRequested?.Invoke(this, nameof(NewParameter));
     }
+
+    /// <summary>
+    /// O mesmo valor volta ao campo que já existe. Um valor diferente ganha um nome livre, porque repetir o nome
+    /// juntaria duas tabelas em um campo só.
+    /// </summary>
+    private string SuggestLabel(ParameterType type, string value)
+    {
+        if (Parameters.FirstOrDefault(p => p.Parameter.Type == type && p.Parameter.Example == value) is { } same)
+        {
+            return same.Label;
+        }
+
+        var name = Parametrizer.DefaultLabel(type);
+        var label = name;
+        for (var n = 2; Parameters.Any(p => IsSameLabel(p.Label, label)); n++)
+        {
+            label = $"{name} {n}";
+        }
+
+        return label;
+    }
+
+    private static bool IsSameLabel(string a, string b) => string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Um campo com o mesmo nome e tipo é reaproveitado, o que serve para ligar duas linguagens.</summary>
+    private RecipeParameter? ExistingParameter(NewParameter draft) =>
+        Parameters.FirstOrDefault(p => IsSameLabel(p.Label, draft.Label) && p.Parameter.Type == draft.Type)?.Parameter;
 
     private void ApplyParameter()
     {
@@ -806,8 +835,8 @@ public sealed class EditorViewModel : ObservableObject
     private (IReadOnlyList<TextEdit> Edits, RecipeParameter Parameter, bool IsNew) PlanParameter(NewParameter draft)
     {
         var label = draft.Label.Trim();
-        var existing = Parameters.FirstOrDefault(p => string.Equals(p.Label.Trim(), label, StringComparison.OrdinalIgnoreCase) && p.Parameter.Type == draft.Type);
-        var parameter = existing?.Parameter ?? new RecipeParameter
+        var existing = ExistingParameter(draft);
+        var parameter = existing ?? new RecipeParameter
         {
             // Um código com {{ tabela }}, de outra ferramenta, não pode passar a citar o campo novo.
             Id = Parametrizer.NewId(label, [.. Parameters.Select(p => p.Id), .. Editable().SelectMany(v => Template.NamesInBraces(v.Code))]),
@@ -890,13 +919,22 @@ public sealed class EditorViewModel : ObservableObject
 
         if (NewParameter is { } draft)
         {
-            NewParameterNote = Parametrizer.ExplainDelimiters(current.Code, draft.Start, draft.Length, draft.Type, current.Output);
+            NewParameterNote = DescribeParameter(draft);
             NewParameterProblem = CheckExample(draft);
         }
 
         Preview = ShowsPreview ? BuildPreview() : null;
         Notify(nameof(HasParameters));
         Notify(nameof(ShowsPreview));
+    }
+
+    private string DescribeParameter(NewParameter draft)
+    {
+        var note = Parametrizer.ExplainSurroundings(current.Code, draft.Start, draft.Length, draft.Type, current.Output);
+        return ExistingParameter(draft) is { } existing
+            && existing.Example != Parametrizer.ValueOf(current.Code, draft.Start, draft.Length, draft.Type, current.Output)
+                ? $"O campo {existing.Label.Trim()} já existe com o exemplo {Shorten(existing.Example)}. O trecho passa a usar o mesmo valor. {note}".TrimEnd()
+                : note;
     }
 
     /// <summary>Durante a criação de um campo, mostra como o código ficaria sem alterá-lo.</summary>
