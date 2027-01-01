@@ -150,7 +150,9 @@ try {
     Invoke-Dotnet run --project (Join-Path $raiz 'tests\CodeCookbook.Core.Tests') -c Release
 
     Write-Etapa "Publicando com o .NET $patch"
+    # Mapeia os caminhos de compilação para que o pacote não grave a pasta do checkout.
     Invoke-Dotnet publish (Join-Path $raiz 'src\CodeCookbook.Windows\CodeCookbook.Windows.csproj') -c Release -r win-x64 --self-contained true `
+        '-p:ContinuousIntegrationBuild=true' "-p:PathMap=$raiz=/_/src" `
         '-p:PublishTrimmed=false' '-p:DebugType=none' '-p:DebugSymbols=false' -o $pasta --nologo -v minimal
     Add-Licencas
 
