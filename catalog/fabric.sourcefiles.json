@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "id": "fabric.sourcefiles",
+  "revision": 1,
+  "title": "Contar linhas por arquivo Parquet",
+  "summary": "Compara a quantidade de registros lidos de cada arquivo e destaca os maiores grupos.",
+  "category": "análise",
+  "aliases": [
+    "linhas por arquivo",
+    "registros por arquivo",
+    "input_file_name",
+    "contagem por arquivo"
+  ],
+  "tags": [
+    "onelake",
+    "leitura",
+    "abfs",
+    "abfss",
+    "contagem"
+  ],
+  "effect": "read",
+  "parameters": [
+    {
+      "id": "caminho",
+      "label": "Pasta ou arquivo Parquet",
+      "type": "path",
+      "required": true,
+      "example": "Files/entrada/parquet",
+      "help": "Use Files/ ou Tables/ no lakehouse padrão ou cole a URI abfss:// completa, sem aspas."
+    },
+    {
+      "id": "limite",
+      "label": "Máximo de resultados",
+      "type": "integer",
+      "required": true,
+      "example": "20",
+      "min": 1,
+      "max": 1000
+    }
+  ],
+  "variants": [
+    {
+      "output": "pyspark",
+      "targets": [
+        "fabric.notebook"
+      ],
+      "template": "from pyspark.sql import functions as F\n\npor_arquivo = (\n    spark.read.parquet({{caminho|pyString}})\n    .select(F.input_file_name().alias(\"arquivo\"))\n    .groupBy(\"arquivo\").count()\n    .orderBy(F.desc(\"count\"), \"arquivo\")\n)\npor_arquivo.show({{limite|integer}}, truncate=False)",
+      "note": "Lê o conjunto completo. Arquivos sem registros não formam grupo. Use em Parquet avulso, fora de tabelas Delta."
+    }
+  ],
+  "checks": [
+    {
+      "input": {
+        "caminho": "Files/entrada/parquet",
+        "limite": "20"
+      },
+      "expect": {
+        "pyspark": "from pyspark.sql import functions as F\n\npor_arquivo = (\n    spark.read.parquet(\"Files/entrada/parquet\")\n    .select(F.input_file_name().alias(\"arquivo\"))\n    .groupBy(\"arquivo\").count()\n    .orderBy(F.desc(\"count\"), \"arquivo\")\n)\npor_arquivo.show(20, truncate=False)"
+      }
+    },
+    {
+      "input": {
+        "caminho": "abfss://Exemplo@onelake.dfs.fabric.microsoft.com/Demo.Lakehouse/Files/região sul/loja \"A\"/parquet",
+        "limite": "1"
+      },
+      "expect": {
+        "pyspark": "from pyspark.sql import functions as F\n\npor_arquivo = (\n    spark.read.parquet(\"abfss://Exemplo@onelake.dfs.fabric.microsoft.com/Demo.Lakehouse/Files/região sul/loja \\\"A\\\"/parquet\")\n    .select(F.input_file_name().alias(\"arquivo\"))\n    .groupBy(\"arquivo\").count()\n    .orderBy(F.desc(\"count\"), \"arquivo\")\n)\npor_arquivo.show(1, truncate=False)"
+      }
+    }
+  ],
+  "reject": [
+    {
+      "caminho": "   ",
+      "limite": "20"
+    },
+    {
+      "caminho": "Files/um\nFiles/dois",
+      "limite": "20"
+    },
+    {
+      "caminho": "\"Files/fonte\"",
+      "limite": "20"
+    },
+    {
+      "caminho": "Files/entrada/parquet",
+      "limite": "0"
+    },
+    {
+      "caminho": "Files/entrada/parquet",
+      "limite": "1001"
+    }
+  ]
+}

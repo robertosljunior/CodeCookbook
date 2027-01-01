@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 1,
+  "id": "fabric.distinct",
+  "revision": 1,
+  "title": "Contar valores distintos de uma coluna",
+  "summary": "Calcula a cardinalidade exata, o total de linhas e quantas têm valor preenchido.",
+  "category": "análise",
+  "aliases": [
+    "contar distintos",
+    "quantos valores únicos",
+    "cardinalidade",
+    "count distinct",
+    "countDistinct"
+  ],
+  "tags": [
+    "análise",
+    "lakehouse"
+  ],
+  "effect": "read",
+  "parameters": [
+    {
+      "id": "tabela",
+      "label": "Tabela",
+      "type": "table",
+      "required": true,
+      "example": "bronze.vendas"
+    },
+    {
+      "id": "coluna",
+      "label": "Coluna",
+      "type": "column",
+      "required": true,
+      "example": "cliente_id"
+    }
+  ],
+  "variants": [
+    {
+      "output": "pyspark",
+      "targets": [
+        "fabric.notebook"
+      ],
+      "template": "from pyspark.sql import functions as F\n\ncampo = F.col({{coluna|pyColumns}})\nspark.table({{tabela|sparkTablePy}}).agg(\n    F.count(\"*\").alias(\"linhas\"),\n    F.count(campo).alias(\"nao_nulos\"),\n    F.countDistinct(campo).alias(\"distintos\")\n).show()",
+      "note": "Distintos exclui nulos e inclui texto vazio. Pode haver redistribuição de dados para calcular o valor exato."
+    }
+  ],
+  "checks": [
+    {
+      "input": {
+        "tabela": "bronze.vendas",
+        "coluna": "cliente_id"
+      },
+      "expect": {
+        "pyspark": "from pyspark.sql import functions as F\n\ncampo = F.col(\"cliente_id\")\nspark.table(\"`bronze`.`vendas`\").agg(\n    F.count(\"*\").alias(\"linhas\"),\n    F.count(campo).alias(\"nao_nulos\"),\n    F.countDistinct(campo).alias(\"distintos\")\n).show()"
+      }
+    },
+    {
+      "input": {
+        "tabela": "dados.order",
+        "coluna": "emissão"
+      },
+      "expect": {
+        "pyspark": "from pyspark.sql import functions as F\n\ncampo = F.col(\"emissão\")\nspark.table(\"`dados`.`order`\").agg(\n    F.count(\"*\").alias(\"linhas\"),\n    F.count(campo).alias(\"nao_nulos\"),\n    F.countDistinct(campo).alias(\"distintos\")\n).show()"
+      }
+    }
+  ],
+  "reject": [
+    {
+      "tabela": "a..b",
+      "coluna": "cliente_id"
+    },
+    {
+      "tabela": "bronze.vendas",
+      "coluna": "a,b"
+    }
+  ]
+}

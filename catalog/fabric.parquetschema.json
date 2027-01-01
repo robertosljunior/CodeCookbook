@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 1,
+  "id": "fabric.parquetschema",
+  "revision": 1,
+  "title": "Inspecionar o esquema de arquivos Parquet",
+  "summary": "Mostra tipos e campos aninhados do Parquet sem exibir registros.",
+  "category": "OneLake",
+  "aliases": [
+    "schema parquet",
+    "esquema do parquet",
+    "tipos do parquet",
+    "parquet schema"
+  ],
+  "tags": [
+    "onelake",
+    "leitura",
+    "abfs",
+    "abfss",
+    "metadados"
+  ],
+  "effect": "read",
+  "parameters": [
+    {
+      "id": "caminho",
+      "label": "Pasta ou arquivo Parquet",
+      "type": "path",
+      "required": true,
+      "example": "Files/entrada/parquet",
+      "help": "Use Files/ ou Tables/ no lakehouse padrão ou cole a URI abfss:// completa, sem aspas."
+    }
+  ],
+  "variants": [
+    {
+      "output": "pyspark",
+      "targets": [
+        "fabric.notebook"
+      ],
+      "template": "df = spark.read.parquet({{caminho|pyString}})\ndf.printSchema()",
+      "note": "Mostra o esquema de leitura escolhido pelo Spark. Não verifica se todos os arquivos têm o mesmo esquema."
+    }
+  ],
+  "checks": [
+    {
+      "input": {
+        "caminho": "Files/entrada/parquet"
+      },
+      "expect": {
+        "pyspark": "df = spark.read.parquet(\"Files/entrada/parquet\")\ndf.printSchema()"
+      }
+    },
+    {
+      "input": {
+        "caminho": "abfss://Exemplo@onelake.dfs.fabric.microsoft.com/Demo.Lakehouse/Files/região sul/loja \"A\"/parquet"
+      },
+      "expect": {
+        "pyspark": "df = spark.read.parquet(\"abfss://Exemplo@onelake.dfs.fabric.microsoft.com/Demo.Lakehouse/Files/região sul/loja \\\"A\\\"/parquet\")\ndf.printSchema()"
+      }
+    }
+  ],
+  "reject": [
+    {
+      "caminho": "   "
+    },
+    {
+      "caminho": "Files/um\nFiles/dois"
+    },
+    {
+      "caminho": "\"Files/fonte\""
+    }
+  ]
+}

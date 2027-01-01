@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "id": "onelake.abfss",
+  "revision": 1,
+  "title": "Montar o caminho ABFSS do lakehouse padrão",
+  "summary": "Monta as raízes de Files e Tables no OneLake usando os IDs do lakehouse anexado e do workspace que o contém.",
+  "category": "OneLake",
+  "aliases": [
+    "caminho abfs",
+    "montar abfss",
+    "uri onelake",
+    "abfss",
+    "endereço do lakehouse",
+    "abfs"
+  ],
+  "tags": [
+    "notebookutils",
+    "onelake",
+    "abfs",
+    "abfss"
+  ],
+  "effect": "read",
+  "parameters": [],
+  "variants": [
+    {
+      "output": "pyspark",
+      "targets": [
+        "fabric.notebook"
+      ],
+      "template": "ctx = notebookutils.runtime.context\nworkspace_id = ctx.get(\"defaultLakehouseWorkspaceId\")\nlakehouse_id = ctx.get(\"defaultLakehouseId\")\nif not workspace_id or not lakehouse_id:\n    raise ValueError(\"Anexe um lakehouse padrão e reinicie a sessão.\")\nraiz = f\"abfss://{workspace_id}@onelake.dfs.fabric.microsoft.com/{lakehouse_id}\"\nprint(f\"{raiz}/Files/\")\nprint(f\"{raiz}/Tables/\")",
+      "note": "Usa o endpoint global. Com IDs, omita o sufixo .Lakehouse."
+    }
+  ],
+  "checks": [
+    {
+      "input": {},
+      "expect": {
+        "pyspark": "ctx = notebookutils.runtime.context\nworkspace_id = ctx.get(\"defaultLakehouseWorkspaceId\")\nlakehouse_id = ctx.get(\"defaultLakehouseId\")\nif not workspace_id or not lakehouse_id:\n    raise ValueError(\"Anexe um lakehouse padrão e reinicie a sessão.\")\nraiz = f\"abfss://{workspace_id}@onelake.dfs.fabric.microsoft.com/{lakehouse_id}\"\nprint(f\"{raiz}/Files/\")\nprint(f\"{raiz}/Tables/\")"
+      }
+    }
+  ],
+  "reject": []
+}

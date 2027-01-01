@@ -1,4 +1,6 @@
-# Catálogo inicial e referências
+# Catálogo e referências
+
+O catálogo reúne **30 tarefas e 51 variantes**. O lote de 18 tarefas abaixo é exclusivo do notebook PySpark no Fabric.
 
 ## P0 · 12 tarefas, 33 variantes de saída
 
@@ -29,7 +31,36 @@ A UI escreve os nomes por extenso. Por padrão, o código deve ser colado em cé
 | `delta.merge` | Atualizar e inserir por chave no Delta | S, Q | Origem, destino, chaves, colunas de atualização | merge, merge delta, upsert, atualizar e inserir, carga incremental |
 | `schema.inspect` | Ver o esquema de uma tabela | P, C, S | Tabela | printSchema, schema, tipos das colunas, estrutura tabela |
 
-## Resultado esperado e cuidados
+## Fabric · 18 tarefas do dia a dia
+
+Estas 18 variantes usam somente o destino `fabric.notebook`. Todas são de leitura. O aplicativo apenas gera o texto. Cada JSON traz exemplos com saída exata e entradas a rejeitar quando há campos. Para usar um caminho relativo, anexe o lakehouse padrão à sessão Spark. Para outro lakehouse, copie a URI ABFS completa no Fabric. Use a raiz da tabela para Delta e uma pasta de arquivos avulsos para Parquet.
+
+| ID | Tarefa | Saídas | Entradas | Termos de busca a incluir |
+| --- | --- | --- | --- | --- |
+| `fabric.context` | Ver o contexto da sessão | P | Nenhum | notebookutils.runtime.context, contexto da sessão |
+| `onelake.abfss` | Montar o caminho ABFSS do lakehouse padrão | P | Nenhum | caminho abfs, montar abfss |
+| `onelake.list` | Listar arquivos e pastas no OneLake | P | Pasta, Máximo de resultados | notebookutils.fs.ls, listar arquivos |
+| `onelake.exists` | Verificar se um caminho existe | P | Arquivo ou pasta | notebookutils.fs.exists, arquivo existe |
+| `onelake.head` | Espiar o início de um arquivo de texto | P | Arquivo de texto, Máximo de bytes | notebookutils.fs.head, ver cabeçalho |
+| `onelake.size` | Medir o tamanho de uma pasta | P | Pasta | tamanho da pasta, volume em mib |
+| `onelake.empty` | Localizar arquivos vazios | P | Pasta, Máximo de resultados | arquivos vazios, zero bytes |
+| `onelake.extensions` | Resumir arquivos por extensão | P | Pasta, Máximo de resultados | arquivos por extensão, tipos de arquivo |
+| `fabric.csv` | Ler arquivo CSV com cabeçalho | P | Arquivo ou pasta CSV, Máximo de resultados | ler arquivo csv, ler csv |
+| `fabric.jsonl` | Ler JSON por linha | P | Arquivo ou pasta JSON Lines, Máximo de resultados | ler json, ler jsonl |
+| `fabric.delta` | Ler Delta por caminho no OneLake | P | Raiz da tabela Delta, Máximo de resultados | ler delta por caminho, abrir delta |
+| `fabric.parquetschema` | Inspecionar o esquema de arquivos Parquet | P | Pasta ou arquivo Parquet | schema parquet, esquema do parquet |
+| `fabric.sourcefiles` | Contar linhas por arquivo Parquet | P | Pasta ou arquivo Parquet, Máximo de resultados | linhas por arquivo, registros por arquivo |
+| `fabric.deltaversion` | Abrir uma versão Delta por caminho | P | Raiz da tabela Delta, Número da versão, Máximo de resultados | versionAsOf, ler versão delta |
+| `fabric.distinct` | Contar valores distintos de uma coluna | P | Tabela, Coluna | contar distintos, quantos valores únicos |
+| `fabric.dates` | Conferir o intervalo de datas | P | Tabela, Coluna de data ou hora | data mínima e máxima, menor e maior data |
+| `fabric.blanks` | Contar textos em branco | P | Tabela, Coluna de texto | campos em branco, strings vazias |
+| `fabric.numeric` | Resumir uma coluna numérica | P | Tabela, Coluna numérica | estatísticas descritivas, resumo numérico |
+
+O limite de resultados controla o que é exibido. Listagens podem carregar todos os metadados do nível, e agregações podem ler o conjunto inteiro. As notas de cada variante descrevem essas diferenças.
+
+Referências da Microsoft para [arquivos e diretórios](https://learn.microsoft.com/fabric/data-engineering/notebookutils/notebookutils-file-system), [contexto da sessão](https://learn.microsoft.com/fabric/data-engineering/notebookutils/notebookutils-runtime) e [endereços do OneLake](https://learn.microsoft.com/fabric/onelake/onelake-access-api).
+
+## Resultado esperado e cuidados do P0
 
 - **spark.version** — Valor da versão na sessão atual. Copiar sem formulário.
 - **table.read** — Selecionar dados. Não presumir ordem das linhas. Limite válido e próprio de cada dialeto.

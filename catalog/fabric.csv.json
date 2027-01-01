@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 1,
+  "id": "fabric.csv",
+  "revision": 1,
+  "title": "Ler arquivo CSV com cabeçalho",
+  "summary": "Abre CSV UTF-8 com ponto e vírgula e preserva os zeros à esquerda ao manter os campos como texto.",
+  "category": "OneLake",
+  "aliases": [
+    "ler arquivo csv",
+    "ler csv",
+    "abrir csv",
+    "csv ponto e vírgula",
+    "spark.read.csv",
+    "csv onelake"
+  ],
+  "tags": [
+    "onelake",
+    "leitura",
+    "abfs",
+    "abfss"
+  ],
+  "effect": "read",
+  "parameters": [
+    {
+      "id": "caminho",
+      "label": "Arquivo ou pasta CSV",
+      "type": "path",
+      "required": true,
+      "example": "Files/entrada/vendas.csv",
+      "help": "Use Files/ ou Tables/ no lakehouse padrão ou cole a URI abfss:// completa, sem aspas."
+    },
+    {
+      "id": "limite",
+      "label": "Máximo de resultados",
+      "type": "integer",
+      "required": true,
+      "example": "20",
+      "min": 1,
+      "max": 1000
+    }
+  ],
+  "variants": [
+    {
+      "output": "pyspark",
+      "targets": [
+        "fabric.notebook"
+      ],
+      "template": "df = (\n    spark.read.option(\"header\", \"true\")\n    .option(\"sep\", \";\")\n    .option(\"encoding\", \"UTF-8\")\n    .option(\"inferSchema\", \"false\")\n    .csv({{caminho|pyString}})\n)\ndf.show({{limite|integer}}, truncate=80)",
+      "note": "Para CSV separado por vírgulas, troque o valor de sep. Em uma pasta, use somente arquivos do mesmo formato."
+    }
+  ],
+  "checks": [
+    {
+      "input": {
+        "caminho": "Files/entrada/vendas.csv",
+        "limite": "20"
+      },
+      "expect": {
+        "pyspark": "df = (\n    spark.read.option(\"header\", \"true\")\n    .option(\"sep\", \";\")\n    .option(\"encoding\", \"UTF-8\")\n    .option(\"inferSchema\", \"false\")\n    .csv(\"Files/entrada/vendas.csv\")\n)\ndf.show(20, truncate=80)"
+      }
+    },
+    {
+      "input": {
+        "caminho": "abfss://Exemplo@onelake.dfs.fabric.microsoft.com/Demo.Lakehouse/Files/região sul/loja \"A\"/vendas.csv",
+        "limite": "1"
+      },
+      "expect": {
+        "pyspark": "df = (\n    spark.read.option(\"header\", \"true\")\n    .option(\"sep\", \";\")\n    .option(\"encoding\", \"UTF-8\")\n    .option(\"inferSchema\", \"false\")\n    .csv(\"abfss://Exemplo@onelake.dfs.fabric.microsoft.com/Demo.Lakehouse/Files/região sul/loja \\\"A\\\"/vendas.csv\")\n)\ndf.show(1, truncate=80)"
+      }
+    }
+  ],
+  "reject": [
+    {
+      "caminho": "   ",
+      "limite": "20"
+    },
+    {
+      "caminho": "Files/um\nFiles/dois",
+      "limite": "20"
+    },
+    {
+      "caminho": "\"Files/fonte\"",
+      "limite": "20"
+    },
+    {
+      "caminho": "Files/entrada/vendas.csv",
+      "limite": "0"
+    },
+    {
+      "caminho": "Files/entrada/vendas.csv",
+      "limite": "1001"
+    }
+  ]
+}

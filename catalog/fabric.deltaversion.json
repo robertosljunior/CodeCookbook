@@ -1,0 +1,118 @@
+{
+  "schemaVersion": 1,
+  "id": "fabric.deltaversion",
+  "revision": 1,
+  "title": "Abrir uma versão Delta por caminho",
+  "summary": "Consulta um snapshot anterior informando a versão numérica e a raiz Delta no OneLake.",
+  "category": "OneLake",
+  "aliases": [
+    "versionAsOf",
+    "ler versão delta",
+    "voltar no tempo",
+    "abrir snapshot"
+  ],
+  "tags": [
+    "delta",
+    "onelake",
+    "abfss",
+    "abfs"
+  ],
+  "effect": "read",
+  "parameters": [
+    {
+      "id": "caminho",
+      "label": "Raiz da tabela Delta",
+      "type": "path",
+      "required": true,
+      "example": "Tables/dbo/vendas",
+      "help": "Use Files/ ou Tables/ no lakehouse padrão ou cole a URI abfss:// completa, sem aspas."
+    },
+    {
+      "id": "versao",
+      "label": "Número da versão",
+      "type": "integer",
+      "required": true,
+      "example": "1",
+      "min": 0,
+      "max": 2147483647
+    },
+    {
+      "id": "limite",
+      "label": "Máximo de resultados",
+      "type": "integer",
+      "required": true,
+      "example": "20",
+      "min": 1,
+      "max": 1000
+    }
+  ],
+  "variants": [
+    {
+      "output": "pyspark",
+      "targets": [
+        "fabric.notebook"
+      ],
+      "template": "df = (\n    spark.read.format(\"delta\")\n    .option(\"versionAsOf\", {{versao|integer}})\n    .load({{caminho|pyString}})\n)\ndf.show({{limite|integer}}, truncate=80)",
+      "note": "Depende da retenção do log e dos arquivos dessa versão. A leitura não altera a versão atual."
+    }
+  ],
+  "checks": [
+    {
+      "input": {
+        "caminho": "Tables/dbo/vendas",
+        "versao": "1",
+        "limite": "20"
+      },
+      "expect": {
+        "pyspark": "df = (\n    spark.read.format(\"delta\")\n    .option(\"versionAsOf\", 1)\n    .load(\"Tables/dbo/vendas\")\n)\ndf.show(20, truncate=80)"
+      }
+    },
+    {
+      "input": {
+        "caminho": "abfss://Exemplo@onelake.dfs.fabric.microsoft.com/Demo.Lakehouse/Tables/dbo/vendas",
+        "versao": "0",
+        "limite": "1"
+      },
+      "expect": {
+        "pyspark": "df = (\n    spark.read.format(\"delta\")\n    .option(\"versionAsOf\", 0)\n    .load(\"abfss://Exemplo@onelake.dfs.fabric.microsoft.com/Demo.Lakehouse/Tables/dbo/vendas\")\n)\ndf.show(1, truncate=80)"
+      }
+    }
+  ],
+  "reject": [
+    {
+      "caminho": "   ",
+      "versao": "1",
+      "limite": "20"
+    },
+    {
+      "caminho": "Files/um\nFiles/dois",
+      "versao": "1",
+      "limite": "20"
+    },
+    {
+      "caminho": "\"Files/fonte\"",
+      "versao": "1",
+      "limite": "20"
+    },
+    {
+      "caminho": "Tables/dbo/vendas",
+      "versao": "-1",
+      "limite": "20"
+    },
+    {
+      "caminho": "Tables/dbo/vendas",
+      "versao": "2147483648",
+      "limite": "20"
+    },
+    {
+      "caminho": "Tables/dbo/vendas",
+      "versao": "1",
+      "limite": "0"
+    },
+    {
+      "caminho": "Tables/dbo/vendas",
+      "versao": "1",
+      "limite": "1001"
+    }
+  ]
+}

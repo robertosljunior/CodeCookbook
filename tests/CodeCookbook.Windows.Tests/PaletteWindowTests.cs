@@ -119,7 +119,7 @@ public sealed class PaletteWindowTests : IDisposable
             recipes++;
         }
 
-        Assert.Equal(11, recipes);
+        Assert.Equal(session.Library.Index.Recipes.Count(r => r.Parameters.Any(p => p.Required)), recipes);
 
         bool Fits(FrameworkElement element) => element.IsVisible && Bounds(window.Root, window).Contains(Bounds(element, window));
     });

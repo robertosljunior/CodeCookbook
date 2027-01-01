@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 1,
+  "id": "onelake.size",
+  "revision": 1,
+  "title": "Medir o tamanho de uma pasta",
+  "summary": "Soma os bytes dos arquivos diretos e conta as subpastas separadamente.",
+  "category": "OneLake",
+  "aliases": [
+    "tamanho da pasta",
+    "volume em mib",
+    "quantos arquivos",
+    "espaço ocupado",
+    "folder size"
+  ],
+  "tags": [
+    "notebookutils",
+    "onelake",
+    "abfs",
+    "abfss"
+  ],
+  "effect": "read",
+  "parameters": [
+    {
+      "id": "caminho",
+      "label": "Pasta",
+      "type": "path",
+      "required": true,
+      "example": "Files/entrada",
+      "help": "Use Files/ ou Tables/ no lakehouse padrão ou cole a URI abfss:// completa, sem aspas."
+    }
+  ],
+  "variants": [
+    {
+      "output": "pyspark",
+      "targets": [
+        "fabric.notebook"
+      ],
+      "template": "itens = notebookutils.fs.ls({{caminho|pyString}})\narquivos = [i for i in itens if i.isFile]\ntotal = sum(i.size for i in arquivos)\nprint(\"Arquivos:\", len(arquivos))\nprint(\"Subpastas:\", sum(1 for i in itens if i.isDir))\nprint(\"Bytes:\", total, \"MiB:\", round(total / (1024 ** 2), 2))",
+      "note": "Soma somente este nível. O resultado exclui o conteúdo das subpastas."
+    }
+  ],
+  "checks": [
+    {
+      "input": {
+        "caminho": "Files/entrada"
+      },
+      "expect": {
+        "pyspark": "itens = notebookutils.fs.ls(\"Files/entrada\")\narquivos = [i for i in itens if i.isFile]\ntotal = sum(i.size for i in arquivos)\nprint(\"Arquivos:\", len(arquivos))\nprint(\"Subpastas:\", sum(1 for i in itens if i.isDir))\nprint(\"Bytes:\", total, \"MiB:\", round(total / (1024 ** 2), 2))"
+      }
+    },
+    {
+      "input": {
+        "caminho": "abfss://Exemplo@onelake.dfs.fabric.microsoft.com/Demo.Lakehouse/Files/região sul/loja \"A\""
+      },
+      "expect": {
+        "pyspark": "itens = notebookutils.fs.ls(\"abfss://Exemplo@onelake.dfs.fabric.microsoft.com/Demo.Lakehouse/Files/região sul/loja \\\"A\\\"\")\narquivos = [i for i in itens if i.isFile]\ntotal = sum(i.size for i in arquivos)\nprint(\"Arquivos:\", len(arquivos))\nprint(\"Subpastas:\", sum(1 for i in itens if i.isDir))\nprint(\"Bytes:\", total, \"MiB:\", round(total / (1024 ** 2), 2))"
+      }
+    }
+  ],
+  "reject": [
+    {
+      "caminho": "   "
+    },
+    {
+      "caminho": "Files/um\nFiles/dois"
+    },
+    {
+      "caminho": "\"Files/fonte\""
+    }
+  ]
+}

@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 1,
+  "id": "onelake.list",
+  "revision": 1,
+  "title": "Listar arquivos e pastas no OneLake",
+  "summary": "Exibe tipo, tamanho em bytes e caminho de cada entrada no primeiro nível da pasta.",
+  "category": "OneLake",
+  "aliases": [
+    "notebookutils.fs.ls",
+    "listar arquivos",
+    "listar pastas",
+    "ls onelake",
+    "listar abfs",
+    "ver arquivos do lakehouse",
+    "fs.ls"
+  ],
+  "tags": [
+    "notebookutils",
+    "onelake",
+    "abfs",
+    "abfss"
+  ],
+  "effect": "read",
+  "parameters": [
+    {
+      "id": "caminho",
+      "label": "Pasta",
+      "type": "path",
+      "required": true,
+      "example": "abfss://Exemplo@onelake.dfs.fabric.microsoft.com/Demo.Lakehouse/Files/entrada",
+      "help": "Use Files/ ou Tables/ no lakehouse padrão ou cole a URI abfss:// completa, sem aspas."
+    },
+    {
+      "id": "limite",
+      "label": "Máximo de resultados",
+      "type": "integer",
+      "required": true,
+      "example": "20",
+      "min": 1,
+      "max": 1000
+    }
+  ],
+  "variants": [
+    {
+      "output": "pyspark",
+      "targets": [
+        "fabric.notebook"
+      ],
+      "template": "itens = notebookutils.fs.ls({{caminho|pyString}})\nfor item in sorted(itens, key=lambda i: i.name)[:{{limite|integer}}]:\n    if item.isDir:\n        print(\"Pasta\", item.path)\n    else:\n        print(\"Arquivo\", item.size, \"bytes\", item.path)",
+      "note": "O limite vale para a exibição. A listagem lê os metadados de todo o nível."
+    }
+  ],
+  "checks": [
+    {
+      "input": {
+        "caminho": "abfss://Exemplo@onelake.dfs.fabric.microsoft.com/Demo.Lakehouse/Files/entrada",
+        "limite": "20"
+      },
+      "expect": {
+        "pyspark": "itens = notebookutils.fs.ls(\"abfss://Exemplo@onelake.dfs.fabric.microsoft.com/Demo.Lakehouse/Files/entrada\")\nfor item in sorted(itens, key=lambda i: i.name)[:20]:\n    if item.isDir:\n        print(\"Pasta\", item.path)\n    else:\n        print(\"Arquivo\", item.size, \"bytes\", item.path)"
+      }
+    },
+    {
+      "input": {
+        "caminho": "Files/entrada",
+        "limite": "1"
+      },
+      "expect": {
+        "pyspark": "itens = notebookutils.fs.ls(\"Files/entrada\")\nfor item in sorted(itens, key=lambda i: i.name)[:1]:\n    if item.isDir:\n        print(\"Pasta\", item.path)\n    else:\n        print(\"Arquivo\", item.size, \"bytes\", item.path)"
+      }
+    }
+  ],
+  "reject": [
+    {
+      "caminho": "   ",
+      "limite": "20"
+    },
+    {
+      "caminho": "Files/um\nFiles/dois",
+      "limite": "20"
+    },
+    {
+      "caminho": "\"Files/fonte\"",
+      "limite": "20"
+    },
+    {
+      "caminho": "abfss://Exemplo@onelake.dfs.fabric.microsoft.com/Demo.Lakehouse/Files/entrada",
+      "limite": "0"
+    },
+    {
+      "caminho": "abfss://Exemplo@onelake.dfs.fabric.microsoft.com/Demo.Lakehouse/Files/entrada",
+      "limite": "1001"
+    }
+  ]
+}

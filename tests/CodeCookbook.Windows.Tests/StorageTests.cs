@@ -11,6 +11,7 @@ namespace CodeCookbook.Windows.Tests;
 public sealed class StorageTests : IDisposable
 {
     private readonly TemporaryApp app = new();
+    private static int FactoryFiles => Directory.GetFiles(Path.Combine(TemporaryApp.RepositoryRoot, "catalog"), "*.json").Length;
 
     public void Dispose() => app.Dispose();
 
@@ -20,7 +21,7 @@ public sealed class StorageTests : IDisposable
         var session = app.Open();
         Assert.False(session.Folder.ExistedAtStartup);
         Assert.True(session.Folder.IsWritable);
-        Assert.Equal(12, session.Library.FactoryCount);
+        Assert.Equal(FactoryFiles, session.Library.FactoryCount);
         Assert.Empty(session.Library.Issues);
         Assert.Empty(Directory.GetFiles(app.Data, "*", SearchOption.AllDirectories));
         Assert.True(app.Open().Folder.ExistedAtStartup);
@@ -90,7 +91,7 @@ public sealed class StorageTests : IDisposable
         var issue = Assert.Single(session.UserData.Issues);
         Assert.Equal(name, issue.FileName);
         Assert.Equal(Broken, File.ReadAllText(path));
-        Assert.Equal(12, session.Library.Index.Count);
+        Assert.Equal(FactoryFiles, session.Library.Index.Count);
 
         session.UserData.Save(session.UserData.Settings with { Theme = ThemeChoice.Light });
         session.UserData.SetFavorite("agg.top", true);
@@ -109,7 +110,7 @@ public sealed class StorageTests : IDisposable
         var path = app.WriteData(name, content);
         var session = app.Open();
         Assert.Equal(name, Assert.Single(session.UserData.Issues).FileName);
-        Assert.Equal(12, session.Library.Index.Count);
+        Assert.Equal(FactoryFiles, session.Library.Index.Count);
         Assert.Equal(content, File.ReadAllText(path));
     }
 
@@ -241,7 +242,7 @@ public sealed class StorageTests : IDisposable
         Assert.Equal("Primeira", session.Library.Find("pessoal.igual")!.Title);
         Assert.Equal(RecipeOrigin.Factory, session.Library.Find("table.read")!.Origin);
         Assert.Equal(["b.json", "c.json"], session.Library.Issues.Select(i => i.FileName));
-        Assert.Equal(13, session.Library.Index.Count);
+        Assert.Equal(FactoryFiles + 1, session.Library.Index.Count);
         Assert.False(session.Library.Save(TemporaryApp.Personal("table.read", "Invasora")).Saved);
         Assert.False(session.Library.Delete("table.read").Saved);
         Assert.Equal(copy, File.ReadAllText(Path.Combine(app.Recipes, "c.json")));
@@ -357,7 +358,7 @@ public sealed class StorageTests : IDisposable
         {
             var session = app.Open();
             Assert.False(session.Folder.IsWritable);
-            Assert.Equal(12, session.Library.Index.Count);
+            Assert.Equal(FactoryFiles, session.Library.Index.Count);
 
             var saved = session.Library.Save(TemporaryApp.Personal("pessoal.y", "Não cabe"));
             Assert.Equal((false, DataFolder.ReadOnlyMessage), (saved.Saved, saved.Message));
@@ -379,7 +380,7 @@ public sealed class StorageTests : IDisposable
             var session = app.Open();
             session.Folder.CleanInterruptedWrites();
             Assert.Contains("não pôde ser lida", Assert.Single(session.Library.Issues).Message, StringComparison.Ordinal);
-            Assert.Equal(12, session.Library.Index.Count);
+            Assert.Equal(FactoryFiles, session.Library.Index.Count);
         }
     }
 

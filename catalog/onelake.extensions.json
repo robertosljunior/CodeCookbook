@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 1,
+  "id": "onelake.extensions",
+  "revision": 1,
+  "title": "Resumir arquivos por extensão",
+  "summary": "Agrupa os arquivos do primeiro nível pela extensão e mostra a quantidade e os bytes de cada grupo.",
+  "category": "OneLake",
+  "aliases": [
+    "arquivos por extensão",
+    "tipos de arquivo",
+    "inventário de arquivos",
+    "extensões da pasta"
+  ],
+  "tags": [
+    "notebookutils",
+    "onelake",
+    "abfs",
+    "abfss"
+  ],
+  "effect": "read",
+  "parameters": [
+    {
+      "id": "caminho",
+      "label": "Pasta",
+      "type": "path",
+      "required": true,
+      "example": "Files/entrada",
+      "help": "Use Files/ ou Tables/ no lakehouse padrão ou cole a URI abfss:// completa, sem aspas."
+    },
+    {
+      "id": "limite",
+      "label": "Máximo de resultados",
+      "type": "integer",
+      "required": true,
+      "example": "20",
+      "min": 1,
+      "max": 1000
+    }
+  ],
+  "variants": [
+    {
+      "output": "pyspark",
+      "targets": [
+        "fabric.notebook"
+      ],
+      "template": "from collections import Counter\nfrom pathlib import PurePosixPath\n\nquantidades = Counter()\ntamanhos = Counter()\nfor item in notebookutils.fs.ls({{caminho|pyString}}):\n    if item.isFile:\n        ext = PurePosixPath(item.name).suffix.lower() or \"(sem extensão)\"\n        quantidades[ext] += 1\n        tamanhos[ext] += item.size\nfor ext, qtd in quantidades.most_common({{limite|integer}}):\n    print(ext, qtd, \"arquivo(s)\", tamanhos[ext], \"bytes\")",
+      "note": "Usa apenas o último sufixo. Um arquivo .csv.gz entra em .gz."
+    }
+  ],
+  "checks": [
+    {
+      "input": {
+        "caminho": "Files/entrada",
+        "limite": "20"
+      },
+      "expect": {
+        "pyspark": "from collections import Counter\nfrom pathlib import PurePosixPath\n\nquantidades = Counter()\ntamanhos = Counter()\nfor item in notebookutils.fs.ls(\"Files/entrada\"):\n    if item.isFile:\n        ext = PurePosixPath(item.name).suffix.lower() or \"(sem extensão)\"\n        quantidades[ext] += 1\n        tamanhos[ext] += item.size\nfor ext, qtd in quantidades.most_common(20):\n    print(ext, qtd, \"arquivo(s)\", tamanhos[ext], \"bytes\")"
+      }
+    },
+    {
+      "input": {
+        "caminho": "abfss://Exemplo@onelake.dfs.fabric.microsoft.com/Demo.Lakehouse/Files/região sul/loja \"A\"",
+        "limite": "1"
+      },
+      "expect": {
+        "pyspark": "from collections import Counter\nfrom pathlib import PurePosixPath\n\nquantidades = Counter()\ntamanhos = Counter()\nfor item in notebookutils.fs.ls(\"abfss://Exemplo@onelake.dfs.fabric.microsoft.com/Demo.Lakehouse/Files/região sul/loja \\\"A\\\"\"):\n    if item.isFile:\n        ext = PurePosixPath(item.name).suffix.lower() or \"(sem extensão)\"\n        quantidades[ext] += 1\n        tamanhos[ext] += item.size\nfor ext, qtd in quantidades.most_common(1):\n    print(ext, qtd, \"arquivo(s)\", tamanhos[ext], \"bytes\")"
+      }
+    }
+  ],
+  "reject": [
+    {
+      "caminho": "   ",
+      "limite": "20"
+    },
+    {
+      "caminho": "Files/um\nFiles/dois",
+      "limite": "20"
+    },
+    {
+      "caminho": "\"Files/fonte\"",
+      "limite": "20"
+    },
+    {
+      "caminho": "Files/entrada",
+      "limite": "0"
+    },
+    {
+      "caminho": "Files/entrada",
+      "limite": "1001"
+    }
+  ]
+}

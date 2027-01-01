@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 1,
+  "id": "fabric.delta",
+  "revision": 1,
+  "title": "Ler Delta por caminho no OneLake",
+  "summary": "Abre um snapshot Delta pela raiz da tabela, mesmo sem registro no catálogo da sessão.",
+  "category": "OneLake",
+  "aliases": [
+    "ler delta por caminho",
+    "abrir delta",
+    "delta abfss",
+    "ler tabela delta",
+    "delta load"
+  ],
+  "tags": [
+    "onelake",
+    "leitura",
+    "abfs",
+    "abfss",
+    "delta"
+  ],
+  "effect": "read",
+  "parameters": [
+    {
+      "id": "caminho",
+      "label": "Raiz da tabela Delta",
+      "type": "path",
+      "required": true,
+      "example": "abfss://Exemplo@onelake.dfs.fabric.microsoft.com/Demo.Lakehouse/Tables/dbo/vendas",
+      "help": "Use Files/ ou Tables/ no lakehouse padrão ou cole a URI abfss:// completa, sem aspas."
+    },
+    {
+      "id": "limite",
+      "label": "Máximo de resultados",
+      "type": "integer",
+      "required": true,
+      "example": "20",
+      "min": 1,
+      "max": 1000
+    }
+  ],
+  "variants": [
+    {
+      "output": "pyspark",
+      "targets": [
+        "fabric.notebook"
+      ],
+      "template": "df = spark.read.format(\"delta\").load({{caminho|pyString}})\ndf.show({{limite|integer}}, truncate=80)",
+      "note": "Aponte para a pasta que contém _delta_log. Ajuste o schema no caminho conforme o lakehouse."
+    }
+  ],
+  "checks": [
+    {
+      "input": {
+        "caminho": "abfss://Exemplo@onelake.dfs.fabric.microsoft.com/Demo.Lakehouse/Tables/dbo/vendas",
+        "limite": "20"
+      },
+      "expect": {
+        "pyspark": "df = spark.read.format(\"delta\").load(\"abfss://Exemplo@onelake.dfs.fabric.microsoft.com/Demo.Lakehouse/Tables/dbo/vendas\")\ndf.show(20, truncate=80)"
+      }
+    },
+    {
+      "input": {
+        "caminho": "Tables/dbo/vendas",
+        "limite": "1"
+      },
+      "expect": {
+        "pyspark": "df = spark.read.format(\"delta\").load(\"Tables/dbo/vendas\")\ndf.show(1, truncate=80)"
+      }
+    }
+  ],
+  "reject": [
+    {
+      "caminho": "   ",
+      "limite": "20"
+    },
+    {
+      "caminho": "Files/um\nFiles/dois",
+      "limite": "20"
+    },
+    {
+      "caminho": "\"Files/fonte\"",
+      "limite": "20"
+    },
+    {
+      "caminho": "abfss://Exemplo@onelake.dfs.fabric.microsoft.com/Demo.Lakehouse/Tables/dbo/vendas",
+      "limite": "0"
+    },
+    {
+      "caminho": "abfss://Exemplo@onelake.dfs.fabric.microsoft.com/Demo.Lakehouse/Tables/dbo/vendas",
+      "limite": "1001"
+    }
+  ]
+}

@@ -1,0 +1,77 @@
+{
+  "schemaVersion": 1,
+  "id": "fabric.blanks",
+  "revision": 1,
+  "title": "Contar textos em branco",
+  "summary": "Separa nulos de strings vazias ou compostas apenas por espaços comuns.",
+  "category": "qualidade",
+  "aliases": [
+    "campos em branco",
+    "strings vazias",
+    "texto vazio",
+    "espaços em branco",
+    "trim"
+  ],
+  "tags": [
+    "análise",
+    "lakehouse",
+    "texto"
+  ],
+  "effect": "read",
+  "parameters": [
+    {
+      "id": "tabela",
+      "label": "Tabela",
+      "type": "table",
+      "required": true,
+      "example": "bronze.vendas"
+    },
+    {
+      "id": "coluna",
+      "label": "Coluna de texto",
+      "type": "column",
+      "required": true,
+      "example": "descricao"
+    }
+  ],
+  "variants": [
+    {
+      "output": "pyspark",
+      "targets": [
+        "fabric.notebook"
+      ],
+      "template": "from pyspark.sql import functions as F\n\ncampo = F.col({{coluna|pyColumns}})\nspark.table({{tabela|sparkTablePy}}).agg(\n    F.count(F.when(campo.isNull(), 1)).alias(\"nulos\"),\n    F.count(F.when(F.trim(campo) == \"\", 1)).alias(\"em_branco\")\n).show()",
+      "note": "Use em texto. Tabulações e quebras de linha não são espaços comuns. Em tabela vazia, as contagens são zero."
+    }
+  ],
+  "checks": [
+    {
+      "input": {
+        "tabela": "bronze.vendas",
+        "coluna": "descricao"
+      },
+      "expect": {
+        "pyspark": "from pyspark.sql import functions as F\n\ncampo = F.col(\"descricao\")\nspark.table(\"`bronze`.`vendas`\").agg(\n    F.count(F.when(campo.isNull(), 1)).alias(\"nulos\"),\n    F.count(F.when(F.trim(campo) == \"\", 1)).alias(\"em_branco\")\n).show()"
+      }
+    },
+    {
+      "input": {
+        "tabela": "dados.order",
+        "coluna": "emissão"
+      },
+      "expect": {
+        "pyspark": "from pyspark.sql import functions as F\n\ncampo = F.col(\"emissão\")\nspark.table(\"`dados`.`order`\").agg(\n    F.count(F.when(campo.isNull(), 1)).alias(\"nulos\"),\n    F.count(F.when(F.trim(campo) == \"\", 1)).alias(\"em_branco\")\n).show()"
+      }
+    }
+  ],
+  "reject": [
+    {
+      "tabela": "a..b",
+      "coluna": "descricao"
+    },
+    {
+      "tabela": "bronze.vendas",
+      "coluna": "a,b"
+    }
+  ]
+}

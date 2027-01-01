@@ -78,7 +78,7 @@ public class CatalogCheckTests
     }
 
     [Fact]
-    public void Catalogo_tem_as_12_tarefas_e_as_33_variantes_da_matriz()
+    public void Catalogo_corresponde_a_matriz_de_tarefas_saidas_e_destinos()
     {
         // Matriz transcrita de docs/CATALOGO.md.
         var matrix = new Dictionary<string, string>
@@ -96,13 +96,39 @@ public class CatalogCheckTests
             ["delta.merge"] = "SQ",
             ["schema.inspect"] = "PCS",
         };
+        string[] fabricOnly =
+        [
+            "fabric.context",
+            "onelake.abfss",
+            "onelake.list",
+            "onelake.exists",
+            "onelake.head",
+            "onelake.size",
+            "onelake.empty",
+            "onelake.extensions",
+            "fabric.csv",
+            "fabric.jsonl",
+            "fabric.delta",
+            "fabric.parquetschema",
+            "fabric.sourcefiles",
+            "fabric.deltaversion",
+            "fabric.distinct",
+            "fabric.dates",
+            "fabric.blanks",
+            "fabric.numeric",
+        ];
+        foreach (var id in fabricOnly)
+        {
+            matrix.Add(id, "P");
+        }
+
         var letters = new Dictionary<char, Output>
         {
             ['P'] = Output.PySpark, ['S'] = Output.SparkSql, ['Q'] = Output.PythonSql, ['C'] = Output.Scala, ['T'] = Output.TSql,
         };
 
         Assert.Equal(matrix.Keys.Order(StringComparer.Ordinal), Repository.Catalog.Select(r => r.Id).Order(StringComparer.Ordinal));
-        Assert.Equal(33, Repository.Catalog.Sum(r => r.Variants.Count));
+        Assert.Equal(51, Repository.Catalog.Sum(r => r.Variants.Count));
         foreach (var (id, outputs) in matrix)
         {
             var recipe = Repository.Recipe(id);
@@ -112,7 +138,7 @@ public class CatalogCheckTests
             {
                 Target[] targets = variant.Output == Output.TSql
                     ? [Target.FabricWarehouse, Target.FabricEndpoint]
-                    : [Target.FabricNotebook, Target.DatabricksNotebook];
+                    : fabricOnly.Contains(id) ? [Target.FabricNotebook] : [Target.FabricNotebook, Target.DatabricksNotebook];
                 Assert.Equal(targets, variant.Targets);
             }
         }
@@ -126,7 +152,8 @@ public class CatalogCheckTests
             .Where(l => l.StartsWith("| `", StringComparison.Ordinal))
             .Select(l => l.Split('|', StringSplitOptions.TrimEntries))
             .ToList();
-        Assert.Equal(12, rows.Count);
+        Assert.Equal(Repository.Catalog.Select(r => r.Id).Order(StringComparer.Ordinal),
+            rows.Select(row => row[1].Trim('`')).Order(StringComparer.Ordinal));
         foreach (var row in rows)
         {
             var recipe = Repository.Recipe(row[1].Trim('`'));

@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "id": "fabric.context",
+  "revision": 1,
+  "title": "Ver o contexto da sessão",
+  "summary": "Mostra o workspace atual e o lakehouse padrão, inclusive quando estão em workspaces diferentes.",
+  "category": "NotebookUtils",
+  "aliases": [
+    "notebookutils.runtime.context",
+    "contexto da sessão",
+    "qual meu workspace",
+    "lakehouse padrão",
+    "runtime context"
+  ],
+  "tags": [
+    "notebookutils",
+    "ambiente",
+    "workspace"
+  ],
+  "effect": "read",
+  "parameters": [],
+  "variants": [
+    {
+      "output": "pyspark",
+      "targets": [
+        "fabric.notebook"
+      ],
+      "template": "ctx = notebookutils.runtime.context\nprint(\"Workspace atual:\", ctx.get(\"currentWorkspaceName\") or \"indisponível\")\nprint(\"Lakehouse padrão:\", ctx.get(\"defaultLakehouseName\") or \"sem vínculo\")\nprint(\"Workspace do lakehouse:\", ctx.get(\"defaultLakehouseWorkspaceName\") or \"sem vínculo\")",
+      "note": "Consulta apenas os nomes. Pode ser usado sem lakehouse anexado."
+    }
+  ],
+  "checks": [
+    {
+      "input": {},
+      "expect": {
+        "pyspark": "ctx = notebookutils.runtime.context\nprint(\"Workspace atual:\", ctx.get(\"currentWorkspaceName\") or \"indisponível\")\nprint(\"Lakehouse padrão:\", ctx.get(\"defaultLakehouseName\") or \"sem vínculo\")\nprint(\"Workspace do lakehouse:\", ctx.get(\"defaultLakehouseWorkspaceName\") or \"sem vínculo\")"
+      }
+    }
+  ],
+  "reject": []
+}

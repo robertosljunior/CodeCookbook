@@ -1,0 +1,77 @@
+{
+  "schemaVersion": 1,
+  "id": "fabric.dates",
+  "revision": 1,
+  "title": "Conferir o intervalo de datas",
+  "summary": "Mostra a primeira e a última data ou hora registrada, sem descartar a hora de timestamps.",
+  "category": "análise",
+  "aliases": [
+    "data mínima e máxima",
+    "menor e maior data",
+    "intervalo de datas",
+    "min max data",
+    "última data disponível"
+  ],
+  "tags": [
+    "análise",
+    "lakehouse",
+    "datas"
+  ],
+  "effect": "read",
+  "parameters": [
+    {
+      "id": "tabela",
+      "label": "Tabela",
+      "type": "table",
+      "required": true,
+      "example": "bronze.vendas"
+    },
+    {
+      "id": "coluna",
+      "label": "Coluna de data ou hora",
+      "type": "column",
+      "required": true,
+      "example": "data_emissao"
+    }
+  ],
+  "variants": [
+    {
+      "output": "pyspark",
+      "targets": [
+        "fabric.notebook"
+      ],
+      "template": "from pyspark.sql import functions as F\n\ncampo = F.col({{coluna|pyColumns}})\nspark.table({{tabela|sparkTablePy}}).agg(\n    F.min(campo).alias(\"inicio\"),\n    F.max(campo).alias(\"fim\")\n).show(truncate=False)",
+      "note": "Use uma coluna date ou timestamp. Em texto, a comparação é lexicográfica. Sem valores preenchidos, ambos os extremos são nulos."
+    }
+  ],
+  "checks": [
+    {
+      "input": {
+        "tabela": "bronze.vendas",
+        "coluna": "data_emissao"
+      },
+      "expect": {
+        "pyspark": "from pyspark.sql import functions as F\n\ncampo = F.col(\"data_emissao\")\nspark.table(\"`bronze`.`vendas`\").agg(\n    F.min(campo).alias(\"inicio\"),\n    F.max(campo).alias(\"fim\")\n).show(truncate=False)"
+      }
+    },
+    {
+      "input": {
+        "tabela": "dados.order",
+        "coluna": "emissão"
+      },
+      "expect": {
+        "pyspark": "from pyspark.sql import functions as F\n\ncampo = F.col(\"emissão\")\nspark.table(\"`dados`.`order`\").agg(\n    F.min(campo).alias(\"inicio\"),\n    F.max(campo).alias(\"fim\")\n).show(truncate=False)"
+      }
+    }
+  ],
+  "reject": [
+    {
+      "tabela": "a..b",
+      "coluna": "data_emissao"
+    },
+    {
+      "tabela": "bronze.vendas",
+      "coluna": "a,b"
+    }
+  ]
+}

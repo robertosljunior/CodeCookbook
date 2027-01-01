@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "id": "onelake.exists",
+  "revision": 1,
+  "title": "Verificar se um caminho existe",
+  "summary": "Consulta a existência de um arquivo ou diretório no OneLake sem ler o conteúdo.",
+  "category": "OneLake",
+  "aliases": [
+    "notebookutils.fs.exists",
+    "arquivo existe",
+    "verificar pasta",
+    "checar caminho",
+    "fs.exists",
+    "existe no onelake"
+  ],
+  "tags": [
+    "notebookutils",
+    "onelake",
+    "abfs",
+    "abfss"
+  ],
+  "effect": "read",
+  "parameters": [
+    {
+      "id": "caminho",
+      "label": "Arquivo ou pasta",
+      "type": "path",
+      "required": true,
+      "example": "Files/entrada/vendas.csv",
+      "help": "Use Files/ ou Tables/ no lakehouse padrão ou cole a URI abfss:// completa, sem aspas."
+    }
+  ],
+  "variants": [
+    {
+      "output": "pyspark",
+      "targets": [
+        "fabric.notebook"
+      ],
+      "template": "caminho = {{caminho|pyString}}\nexiste = notebookutils.fs.exists(caminho)\nprint(\"Existe\" if existe else \"Não encontrado\", caminho)",
+      "note": "Uma falha de permissão ou de rede pode gerar erro. Verifique o acesso antes de concluir que o arquivo sumiu."
+    }
+  ],
+  "checks": [
+    {
+      "input": {
+        "caminho": "Files/entrada/vendas.csv"
+      },
+      "expect": {
+        "pyspark": "caminho = \"Files/entrada/vendas.csv\"\nexiste = notebookutils.fs.exists(caminho)\nprint(\"Existe\" if existe else \"Não encontrado\", caminho)"
+      }
+    },
+    {
+      "input": {
+        "caminho": "abfss://Exemplo@onelake.dfs.fabric.microsoft.com/Demo.Lakehouse/Files/região sul/loja \"A\"/vendas.csv"
+      },
+      "expect": {
+        "pyspark": "caminho = \"abfss://Exemplo@onelake.dfs.fabric.microsoft.com/Demo.Lakehouse/Files/região sul/loja \\\"A\\\"/vendas.csv\"\nexiste = notebookutils.fs.exists(caminho)\nprint(\"Existe\" if existe else \"Não encontrado\", caminho)"
+      }
+    }
+  ],
+  "reject": [
+    {
+      "caminho": "   "
+    },
+    {
+      "caminho": "Files/um\nFiles/dois"
+    },
+    {
+      "caminho": "\"Files/fonte\""
+    }
+  ]
+}

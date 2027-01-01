@@ -1,0 +1,77 @@
+{
+  "schemaVersion": 1,
+  "id": "fabric.numeric",
+  "revision": 1,
+  "title": "Resumir uma coluna numérica",
+  "summary": "Calcula quantidade preenchida, média, desvio padrão amostral, mínimo e máximo.",
+  "category": "análise",
+  "aliases": [
+    "estatísticas descritivas",
+    "resumo numérico",
+    "describe",
+    "desvio padrão",
+    "estatísticas da coluna"
+  ],
+  "tags": [
+    "análise",
+    "lakehouse",
+    "estatísticas"
+  ],
+  "effect": "read",
+  "parameters": [
+    {
+      "id": "tabela",
+      "label": "Tabela",
+      "type": "table",
+      "required": true,
+      "example": "bronze.vendas"
+    },
+    {
+      "id": "coluna",
+      "label": "Coluna numérica",
+      "type": "column",
+      "required": true,
+      "example": "valor"
+    }
+  ],
+  "variants": [
+    {
+      "output": "pyspark",
+      "targets": [
+        "fabric.notebook"
+      ],
+      "template": "df = spark.table({{tabela|sparkTablePy}})\ndf.select({{coluna|pyColumns}}).describe().show(truncate=False)",
+      "note": "Escolha uma coluna numérica. O resumo ignora nulos e percorre os dados da coluna."
+    }
+  ],
+  "checks": [
+    {
+      "input": {
+        "tabela": "bronze.vendas",
+        "coluna": "valor"
+      },
+      "expect": {
+        "pyspark": "df = spark.table(\"`bronze`.`vendas`\")\ndf.select(\"valor\").describe().show(truncate=False)"
+      }
+    },
+    {
+      "input": {
+        "tabela": "dados.order",
+        "coluna": "emissão"
+      },
+      "expect": {
+        "pyspark": "df = spark.table(\"`dados`.`order`\")\ndf.select(\"emissão\").describe().show(truncate=False)"
+      }
+    }
+  ],
+  "reject": [
+    {
+      "tabela": "a..b",
+      "coluna": "valor"
+    },
+    {
+      "tabela": "bronze.vendas",
+      "coluna": "a,b"
+    }
+  ]
+}

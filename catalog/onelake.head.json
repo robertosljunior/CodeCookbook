@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 1,
+  "id": "onelake.head",
+  "revision": 1,
+  "title": "Espiar o início de um arquivo de texto",
+  "summary": "Lê os primeiros bytes como UTF-8 para conferir cabeçalho e separador antes de carregar o arquivo.",
+  "category": "OneLake",
+  "aliases": [
+    "notebookutils.fs.head",
+    "ver cabeçalho",
+    "primeiros bytes",
+    "prévia de texto",
+    "fs.head",
+    "espiar arquivo"
+  ],
+  "tags": [
+    "notebookutils",
+    "onelake",
+    "abfs",
+    "abfss"
+  ],
+  "effect": "read",
+  "parameters": [
+    {
+      "id": "caminho",
+      "label": "Arquivo de texto",
+      "type": "path",
+      "required": true,
+      "example": "Files/entrada/vendas.csv",
+      "help": "Use Files/ ou Tables/ no lakehouse padrão ou cole a URI abfss:// completa, sem aspas."
+    },
+    {
+      "id": "bytes",
+      "label": "Máximo de bytes",
+      "type": "integer",
+      "required": true,
+      "example": "1024",
+      "min": 1,
+      "max": 65536
+    }
+  ],
+  "variants": [
+    {
+      "output": "pyspark",
+      "targets": [
+        "fabric.notebook"
+      ],
+      "template": "trecho = notebookutils.fs.head({{caminho|pyString}}, {{bytes|integer}})\nprint(trecho)",
+      "note": "O trecho pode terminar no meio de uma linha. Use somente com texto que possa aparecer na saída da célula."
+    }
+  ],
+  "checks": [
+    {
+      "input": {
+        "caminho": "Files/entrada/vendas.csv",
+        "bytes": "1024"
+      },
+      "expect": {
+        "pyspark": "trecho = notebookutils.fs.head(\"Files/entrada/vendas.csv\", 1024)\nprint(trecho)"
+      }
+    },
+    {
+      "input": {
+        "caminho": "abfss://Exemplo@onelake.dfs.fabric.microsoft.com/Demo.Lakehouse/Files/região sul/loja \"A\"/vendas.csv",
+        "bytes": "1"
+      },
+      "expect": {
+        "pyspark": "trecho = notebookutils.fs.head(\"abfss://Exemplo@onelake.dfs.fabric.microsoft.com/Demo.Lakehouse/Files/região sul/loja \\\"A\\\"/vendas.csv\", 1)\nprint(trecho)"
+      }
+    }
+  ],
+  "reject": [
+    {
+      "caminho": "   ",
+      "bytes": "1024"
+    },
+    {
+      "caminho": "Files/um\nFiles/dois",
+      "bytes": "1024"
+    },
+    {
+      "caminho": "\"Files/fonte\"",
+      "bytes": "1024"
+    },
+    {
+      "caminho": "Files/entrada/vendas.csv",
+      "bytes": "0"
+    },
+    {
+      "caminho": "Files/entrada/vendas.csv",
+      "bytes": "65537"
+    }
+  ]
+}

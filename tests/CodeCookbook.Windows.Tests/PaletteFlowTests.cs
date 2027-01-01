@@ -226,7 +226,7 @@ public sealed class PaletteFlowTests : IDisposable
         var focused = 0;
         Palette.SearchFocusRequested += (_, _) => focused++;
         Palette.BrowseCatalog.Execute(null);
-        Assert.Equal((1, 12), (focused, Palette.Results.Count));
+        Assert.Equal((1, session.Library.FactoryCount), (focused, Palette.Results.Count));
         Assert.Equal("Todas as receitas", Palette.Results[0].Section);
 
         Palette.Notice = new("Aviso", "Detalhe");
@@ -416,7 +416,7 @@ public sealed class PaletteFlowTests : IDisposable
         Assert.InRange(Palette.Results.Count, 3, 7);
 
         Palette.BrowseCatalog.Execute(null);
-        Assert.Equal(12, Palette.Results.Count);
+        Assert.Equal(session.Library.FactoryCount, Palette.Results.Count);
     }
 
     [Fact]
@@ -431,7 +431,7 @@ public sealed class PaletteFlowTests : IDisposable
 
         session.Search("xyzabc");
         Palette.Empty!.Actions[0].Command.Execute(null);
-        Assert.Equal(("", 12), (Palette.Query, Palette.Results.Count));
+        Assert.Equal(("", session.Library.FactoryCount), (Palette.Query, Palette.Results.Count));
     }
 
     [Fact]
@@ -448,7 +448,7 @@ public sealed class PaletteFlowTests : IDisposable
         Assert.Equal("Databricks · Scala", app.Open().Palette.PreferenceLabel);
     }
 
-    /// <summary>O que aparece na prévia é o que vai para a área de transferência, em todas as 33 variantes.</summary>
+    /// <summary>O que aparece na prévia é o que vai para a área de transferência, em todas as variantes.</summary>
     [Fact]
     public async Task Todas_as_variantes_do_catalogo_sao_copiadas_pela_paleta_com_o_texto_esperado()
     {
@@ -483,7 +483,7 @@ public sealed class PaletteFlowTests : IDisposable
             }
         }
 
-        Assert.True(copies >= 33, $"Só {copies} cópias.");
+        Assert.True(copies >= session.Library.Index.Recipes.Sum(r => r.Variants.Count), $"Só {copies} cópias.");
     }
 
     private void OpenReview()

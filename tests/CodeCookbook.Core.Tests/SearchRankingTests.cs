@@ -39,6 +39,37 @@ public class SearchRankingTests(ITestOutputHelper output)
         Assert.True(three >= cases.Count * 0.98, $"Só {three} de {cases.Count} entre as três primeiras.");
     }
 
+    [Theory]
+    [InlineData("notebookutils.runtime.context", "fabric.context")]
+    [InlineData("caminho abfs", "onelake.abfss")]
+    [InlineData("notebookutils.fs.ls", "onelake.list")]
+    [InlineData("notebookutils.fs.exists", "onelake.exists")]
+    [InlineData("notebookutils.fs.head", "onelake.head")]
+    [InlineData("tamanho da pasta", "onelake.size")]
+    [InlineData("arquivos vazios", "onelake.empty")]
+    [InlineData("arquivos por extensão", "onelake.extensions")]
+    [InlineData("ler arquivo csv", "fabric.csv")]
+    [InlineData("ler json", "fabric.jsonl")]
+    [InlineData("ler delta por caminho", "fabric.delta")]
+    [InlineData("schema parquet", "fabric.parquetschema")]
+    [InlineData("linhas por arquivo", "fabric.sourcefiles")]
+    [InlineData("versionAsOf", "fabric.deltaversion")]
+    [InlineData("contar distintos", "fabric.distinct")]
+    [InlineData("data mínima e máxima", "fabric.dates")]
+    [InlineData("campos em branco", "fabric.blanks")]
+    [InlineData("estatísticas descritivas", "fabric.numeric")]
+    [InlineData("fabric pyspark listar arquivos", "onelake.list")]
+    [InlineData("abfss", "onelake.abfss")]
+    public void Tarefas_do_Fabric_aparecem_em_primeiro(string query, string expected)
+    {
+        var hits = Search(query).Hits;
+        Assert.NotEmpty(hits);
+        Assert.Equal(expected, hits[0].Recipe.Id);
+        Assert.Equal(Output.PySpark, hits[0].Variant.Output);
+        Assert.Equal(Target.FabricNotebook, hits[0].Target);
+        Assert.NotEqual(HitSection.Approximate, hits[0].Section);
+    }
+
     [Fact]
     public void Tarefa_que_o_catalogo_nao_tem_nunca_recebe_resposta_afirmativa()
     {
@@ -141,7 +172,7 @@ public class SearchRankingTests(ITestOutputHelper output)
             Assert.Equal(index.Search(request with { Filters = filters }).Hits.Count, index.CountWith(request, filters));
         }
 
-        Assert.Equal(13, index.CountWith(new(), SearchFilters.None));
+        Assert.Equal(Repository.Catalog.Count + 1, index.CountWith(new(), SearchFilters.None));
     }
 
     [Theory]
@@ -221,7 +252,7 @@ public class SearchRankingTests(ITestOutputHelper output)
     {
         var response = Search(query);
         Assert.NotNull(response.PendingFilter);
-        Assert.InRange(response.Hits.Count, atLeast, 12);
+        Assert.InRange(response.Hits.Count, atLeast, Repository.Catalog.Count);
     }
 
     [Theory]
