@@ -156,6 +156,31 @@ public sealed class ParameterReaderTests
     public void Caminho_recusado(string typed, string expected) =>
         Assert.Contains(expected, Read(ParameterType.Path, typed).Issue!.Message, StringComparison.Ordinal);
 
+    [Fact]
+    public void So_par_UTF_16_completo_e_aceito_no_caminho()
+    {
+        // Montado na execução porque um atributo de teste não guarda metade de um par.
+        const string Chart = "📊";
+        Assert.Null(Read(ParameterType.Path, $"Files/relatório {Chart}/2024").Issue);
+        Assert.Equal(IssueKind.Invalid, Read(ParameterType.Path, $"Files/{Chart[0]}/2024").Issue?.Kind);
+        Assert.Equal(IssueKind.Invalid, Read(ParameterType.Path, $"Files/{Chart[1]}").Issue?.Kind);
+    }
+
+    [Theory]
+    [InlineData(Target.FabricNotebook, null, "Aceita até workspace.lakehouse.schema.tabela.")]
+    [InlineData(Target.FabricNotebook, 3, "Aceita até lakehouse.schema.tabela.")]
+    [InlineData(Target.DatabricksNotebook, null, "Aceita até catálogo.schema.tabela.")]
+    [InlineData(Target.DatabricksNotebook, 3, "Aceita até catálogo.schema.tabela.")]
+    [InlineData(Target.FabricWarehouse, null, "Use schema.tabela. O schema padrão é dbo.")]
+    [InlineData(Target.FabricEndpoint, null, "Use schema.tabela. O schema padrão é dbo.")]
+    [InlineData(Target.Generic, null, "")]
+    public void Ajuda_da_tabela_segue_a_convencao_do_destino(Target target, int? maxParts, string expected)
+    {
+        var parameter = Parameter(ParameterType.Table) with { MaxParts = maxParts };
+        Assert.Equal(expected, parameter.HelpFor(target));
+        Assert.Equal("Própria.", (parameter with { Help = "Própria." }).HelpFor(target));
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("   ")]

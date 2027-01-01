@@ -300,7 +300,21 @@ public static class ParameterReader
             return "Use uma única linha.";
         }
 
-        return text.Any(IsHidden) ? "Há um caractere invisível no texto. Digite o valor de novo." : null;
+        return text.Any(IsHidden) || HasBrokenPair(text) ? "Há um caractere invisível no texto. Digite o valor de novo." : null;
+    }
+
+    /// <summary>Metade de um par UTF-16. Não existe em UTF-8, então o valor mudaria ao ser gravado.</summary>
+    private static bool HasBrokenPair(string text)
+    {
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (char.IsSurrogate(text[i]) && !(i + 1 < text.Length && char.IsSurrogatePair(text[i], text[++i])))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

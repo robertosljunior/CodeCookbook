@@ -21,17 +21,19 @@ public sealed class Draft
 public sealed class FieldViewModel : ObservableObject
 {
     private readonly Action<FieldViewModel> onChanged;
+    private readonly bool showsConvention;
     private Target target;
     private string text;
     private string? problem;
     private string? advice;
     private bool isRevealed;
 
-    public FieldViewModel(RecipeParameter parameter, Target target, string text, Action<FieldViewModel> onChanged)
+    public FieldViewModel(RecipeParameter parameter, Target target, string text, bool showsConvention, Action<FieldViewModel> onChanged)
     {
         Parameter = parameter;
         this.target = target;
         this.text = text;
+        this.showsConvention = showsConvention;
         this.onChanged = onChanged;
     }
 
@@ -44,7 +46,7 @@ public sealed class FieldViewModel : ObservableObject
     public string Hint => Parameter.ExampleFor(target) is { Length: > 0 } example ? $"ex.: {example}" : "";
 
     /// <summary>Um aviso sobre o valor digitado ocupa o lugar da ajuda, que já cumpriu o papel dela.</summary>
-    public string Help => advice ?? Parameter.HelpFor(target);
+    public string Help => advice ?? (Parameter.UsesConventionAsHelp && !showsConvention ? "" : Parameter.HelpFor(target));
 
     public bool IsAdvice => advice is not null;
 
@@ -138,8 +140,11 @@ public sealed class DetailViewModel : ObservableObject
         this.choice = choice;
         this.draft = draft;
         this.isFavorite = isFavorite;
+
+        // Com duas tabelas no formulário, a convenção de nomes aparece só na primeira.
+        var firstTable = recipe.Parameters.FirstOrDefault(p => p.UsesConventionAsHelp);
         var fields = recipe.Parameters
-            .Select(p => new FieldViewModel(p, choice.Target, draft.Values.GetValueOrDefault(p.Id, ""), OnFieldChanged))
+            .Select(p => new FieldViewModel(p, choice.Target, draft.Values.GetValueOrDefault(p.Id, ""), p == firstTable, OnFieldChanged))
             .ToList();
         RequiredFields = [.. fields.Where(f => f.Parameter.Required)];
         OptionalFields = [.. fields.Where(f => !f.Parameter.Required)];

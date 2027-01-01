@@ -48,11 +48,26 @@ public sealed record TargetInfo(
     string Label,
     string ShortLabel,
     int MaxTableParts,
-    string TableConvention,
-    string TableHelp = "")
+    string TableConvention)
 {
     /// <summary>Destinos com motor T-SQL, que têm regras próprias para nomes.</summary>
     public bool IsTSql => Target is Target.FabricWarehouse or Target.FabricEndpoint;
+
+    /// <summary>
+    /// Como escrever o nome da tabela. Em T-SQL a primeira parte é sempre um schema. No Spark do Fabric o
+    /// mesmo nome curto pode ser schema.tabela ou lakehouse.tabela, então a ajuda só mostra a forma completa.
+    /// </summary>
+    public string TableHelp(int? maxParts = null)
+    {
+        if (Target == Target.Generic)
+        {
+            return "";
+        }
+
+        return IsTSql
+            ? $"Use {TableConvention}. O schema padrão é dbo."
+            : $"Aceita até {string.Join('.', TableConvention.Split('.').TakeLast(maxParts ?? MaxTableParts))}.";
+    }
 }
 
 public sealed record OutputInfo(Output Output, string Id, string Label);
@@ -65,9 +80,6 @@ public sealed record PlatformInfo(Platform Platform, string Id, string Label);
 /// </summary>
 public static class Vocabulary
 {
-    // O mesmo texto pode ser lakehouse.tabela no Spark. Em T-SQL a primeira parte é sempre um schema.
-    private const string SchemaHelp = "Use schema.tabela. O schema padrão é dbo.";
-
     public static IReadOnlyList<PlatformInfo> Platforms { get; } =
     [
         new(Platform.Fabric, "fabric", "Microsoft Fabric"),
@@ -80,9 +92,9 @@ public static class Vocabulary
         new(Target.FabricNotebook, "fabric.notebook", Platform.Fabric, "Notebook Spark do Fabric", "Notebook Fabric", 4,
             "workspace.lakehouse.schema.tabela"),
         new(Target.FabricWarehouse, "fabric.warehouse", Platform.Fabric, "Fabric Warehouse", "Warehouse", 2,
-            "schema.tabela", SchemaHelp),
+            "schema.tabela"),
         new(Target.FabricEndpoint, "fabric.endpoint", Platform.Fabric, "SQL analytics endpoint do Lakehouse", "Endpoint SQL", 2,
-            "schema.tabela", SchemaHelp),
+            "schema.tabela"),
         new(Target.DatabricksNotebook, "databricks.notebook", Platform.Databricks, "Notebook Databricks", "Notebook Databricks", 3,
             "catálogo.schema.tabela"),
         new(Target.Generic, "generic", Platform.None, "Sem destino definido", "Sem destino", 4,

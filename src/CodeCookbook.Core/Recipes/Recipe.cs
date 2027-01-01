@@ -104,8 +104,11 @@ public sealed record RecipeParameter
     /// <summary>A ajuda mais específica: do destino, do campo ou, para tabelas, da convenção de nomes do destino.</summary>
     public string HelpFor(Target target) =>
         ByTarget.TryGetValue(target, out var hint) && hint.Help.Length > 0 ? hint.Help
-        : Help.Length > 0 || Type != ParameterType.Table ? Help
-        : target.Info().TableHelp;
+        : UsesConventionAsHelp ? target.Info().TableHelp(MaxParts)
+        : Help;
+
+    /// <summary>Uma tabela sem ajuda própria mostra como o destino espera o nome.</summary>
+    public bool UsesConventionAsHelp => Type == ParameterType.Table && Help.Length == 0;
 }
 
 public sealed record ParameterHint(string Example, string Help);

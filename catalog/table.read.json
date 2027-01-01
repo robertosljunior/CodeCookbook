@@ -82,7 +82,7 @@
         "fabric.endpoint"
       ],
       "template": "SELECT {{limite|tsqlTop}}*\nFROM {{tabela|tsqlTable}}",
-      "note": "Sem limite, lê a tabela inteira."
+      "note": "No endpoint, colunas sem tipo equivalente não aparecem."
     }
   ],
   "checks": [
