@@ -57,7 +57,20 @@ internal sealed class AppUnderTest : IDisposable
         return true;
     }
 
-    public void Start(params string[] arguments) => process = Launch(arguments);
+    /// <summary>
+    /// Um passo que falhou pode ter deixado aberto o aplicativo que iniciou. Ele atenderia ao pedido da nova
+    /// execução, e o passo seguinte falharia sem motivo próprio.
+    /// </summary>
+    public void Start(params string[] arguments)
+    {
+        if (process is { HasExited: false } left)
+        {
+            left.Kill();
+            left.WaitForExit(5000);
+        }
+
+        process = Launch(arguments);
+    }
 
     public Process Launch(params string[] arguments)
     {
@@ -105,15 +118,40 @@ internal sealed class AppUnderTest : IDisposable
 
     public Ui? FindWindow(string id)
     {
-        if (ProcessId == 0)
+        // Perguntar às janelas de todos os programas pode demorar mais que os 2 s de um aviso na tela.
+        foreach (var window in OwnWindows().Where(IsOnScreen))
         {
-            return null;
+            try
+            {
+                var element = AutomationElement.FromHandle(window);
+                if (element.Current.AutomationId == id)
+                {
+                    return new Ui(element);
+                }
+            }
+            catch (ElementNotAvailableException)
+            {
+                // A janela fechou durante a procura.
+            }
         }
 
-        var element = AutomationElement.RootElement.FindFirst(TreeScope.Children, new AndCondition(
-            new PropertyCondition(AutomationElement.ProcessIdProperty, (int)ProcessId),
-            new PropertyCondition(AutomationElement.AutomationIdProperty, id)));
-        return element is not null && IsOnScreen(element.Current.NativeWindowHandle) ? new Ui(element) : null;
+        return null;
+    }
+
+    private List<nint> OwnWindows()
+    {
+        var found = new List<nint>();
+        var own = ProcessId;
+        Win32.EnumWindows((window, _) =>
+        {
+            if (own != 0 && Win32.ProcessOf(window) == own)
+            {
+                found.Add(window);
+            }
+
+            return true;
+        }, nint.Zero);
+        return found;
     }
 
     public static bool IsOnScreen(nint window) =>
@@ -125,16 +163,7 @@ internal sealed class AppUnderTest : IDisposable
     /// <summary>Entrega ao ícone da bandeja a mesma mensagem que o Explorer enviaria em um clique.</summary>
     public void ClickTray(bool right)
     {
-        var targets = new List<nint>();
-        Win32.EnumWindows((window, _) =>
-        {
-            if (Win32.ProcessOf(window) == ProcessId && Win32.ClassOf(window).StartsWith("WindowsForms10", StringComparison.Ordinal))
-            {
-                targets.Add(window);
-            }
-
-            return true;
-        }, nint.Zero);
+        var targets = OwnWindows().FindAll(window => Win32.ClassOf(window).StartsWith("WindowsForms10", StringComparison.Ordinal));
         if (targets.Count == 0)
         {
             throw new CheckFailedException("a janela do ícone da bandeja não foi encontrada");
