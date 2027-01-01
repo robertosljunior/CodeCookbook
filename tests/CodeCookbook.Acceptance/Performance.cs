@@ -22,6 +22,10 @@ internal static class Performance
     public const int DefaultRecipes = 5000;
     private const int Warmups = 10;
     private const int Rounds = 10;
+    private const int WindowRounds = 3;
+
+    /// <summary>Com o computador ocupado, uma rodada pode levar minutos. Passado este tempo, não começa outra.</summary>
+    private static readonly TimeSpan WindowLimit = TimeSpan.FromSeconds(40);
     private const double EngineTarget = 50;
     private const double WindowTarget = 100;
 
@@ -135,14 +139,18 @@ internal static class Performance
 
         list.Clear();
         detail.Clear();
-        foreach (var query in Queries)
+        var elapsed = Stopwatch.StartNew();
+        for (var round = 0; round < WindowRounds && (round == 0 || elapsed.Elapsed < WindowLimit); round++)
         {
-            for (var length = 1; length <= query.Length; length++)
+            foreach (var query in Queries)
             {
-                Type(query[(length - 1)..length], query[..length]);
-            }
+                for (var length = 1; length <= query.Length; length++)
+                {
+                    Type(query[(length - 1)..length], query[..length]);
+                }
 
-            Erase();
+                Erase();
+            }
         }
 
         window.Hide();
@@ -152,13 +160,18 @@ internal static class Performance
     private static bool Report(string title, List<(string Query, double Time)> samples, double? target)
     {
         var times = samples.Select(s => s.Time).Order().ToList();
-        double At(double share) => times[Math.Min(times.Count - 1, (int)(times.Count * share))];
-        var passed = target is null || At(0.95) <= target;
+        var passed = target is null || At(times, 0.95) <= target;
         var verdict = target is null ? "Sem alvo definido" : $"Alvo p95 {target} ms: {(passed ? "cumprido" : "NÃO cumprido")}";
-        Console.WriteLine($"{title}: {times.Count} amostras, p50 {At(0.5):0.0} ms, p95 {At(0.95):0.0} ms, pior {times[^1]:0.0} ms. {verdict}");
+        Console.WriteLine($"{title}: {times.Count} amostras, p50 {At(times, 0.5):0.0} ms, p95 {At(times, 0.95):0.0} ms, pior {times[^1]:0.0} ms. {verdict}");
+
+        // Outro programa usando o processador atrasa algumas rodadas, quase nunca todas. Não entra no alvo.
+        var best = samples.GroupBy(s => s.Query).Select(g => g.Min(s => s.Time)).Order().ToList();
+        Console.WriteLine($"  Melhor rodada de cada consulta: p50 {At(best, 0.5):0.0} ms, p95 {At(best, 0.95):0.0} ms, pior {best[^1]:0.0} ms");
         var slowest = samples.GroupBy(s => s.Query).Select(g => (Query: g.Key, Time: g.Average(s => s.Time))).OrderByDescending(g => g.Time).Take(6);
         Console.WriteLine($"  Mais lentas, em média: {string.Join("; ", slowest.Select(s => $"“{s.Query}” {s.Time:0} ms"))}");
         return passed;
+
+        static double At(List<double> times, double share) => times[Math.Min(times.Count - 1, (int)(times.Count * share))];
     }
 
     private static string Processor() =>

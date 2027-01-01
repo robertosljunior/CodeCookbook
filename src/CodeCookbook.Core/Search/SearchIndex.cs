@@ -32,6 +32,9 @@ public sealed class SearchIndex
 
     private readonly Entry[] entries;
     private readonly Dictionary<string, int> entryById;
+
+    /// <summary>Lugar de cada receita na ordem alfabética. Comparar títulos pelas regras do idioma é caro para cada tecla.</summary>
+    private readonly int[] titleRanks;
     private readonly PhraseInfo[] phrases;
     private readonly Dictionary<string, List<int>> exactPhrases;
     private readonly string[] vocabulary;
@@ -88,6 +91,15 @@ public sealed class SearchIndex
         this.postings = postings;
         this.tokensByStem = tokensByStem;
         entryById = entries.ToDictionary(e => e.Recipe.Id, e => e.Position, StringComparer.Ordinal);
+        titleRanks = new int[entries.Length];
+        var alphabetical = entries
+            .OrderBy(e => e.Recipe.Title, Comparer<string>.Create((a, b) => Alphabetical.Compare(a, b, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace)))
+            .ThenBy(e => e.Recipe.Id, StringComparer.Ordinal);
+        foreach (var (rank, entry) in alphabetical.Index())
+        {
+            titleRanks[entry.Position] = rank;
+        }
+
         questions = [.. Enumerable.Range(0, phrases.Length).Where(i => phrases[i].QuestionTokens > 0)];
         otherWords = [.. Synonyms.Words.Where(w => w.Length >= MinFuzzyLength - 1 && Array.BinarySearch(vocabulary, w, StringComparer.Ordinal) < 0)];
     }
@@ -363,9 +375,7 @@ public sealed class SearchIndex
                 .Select(e => (e.Recipe, Choice: context.Choose(e.Recipe)))
                 .Where(x => x.Choice is not null)
                 .Select(x => new SearchHit(x.Recipe, x.Choice!.Variant, x.Choice.Target, section, MatchBand.None, 0, null))
-                .OrderBy(context.PreferenceRank)
-                .ThenBy(h => h.Recipe.Title, Comparer<string>.Create((a, b) => Alphabetical.Compare(a, b, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace)))
-                .ThenBy(h => h.Recipe.Id, StringComparer.Ordinal));
+                .OrderBy(h => (context.PreferenceRank(h), titleRanks[entryById[h.Recipe.Id]])));
     }
 
     // ---------------------------------------------------------------- busca por texto
@@ -411,7 +421,7 @@ public sealed class SearchIndex
         // "excluir" aparece no resumo do MERGE, que justamente não exclui nada. Isso sugere, mas não afirma.
         var isApproximate = results.Count > 0 && results.TrueForAll(h => h.Band is MatchBand.Summary or MatchBand.Code or MatchBand.Partial);
 
-        results.Sort(context.Compare);
+        results = context.Sort(results);
         return response with
         {
             Hits = isApproximate ? [.. results.Select(h => h with { Section = HitSection.Approximate })] : results,
@@ -426,6 +436,7 @@ public sealed class SearchIndex
     {
         var compact = query.Literals.Count == 0 ? SearchText.Compact(query.Text) : "";
         var exact = exactPhrases.GetValueOrDefault(compact) ?? [];
+        var folded = SearchText.Fold(query.Text);
         var results = new List<SearchHit>();
         for (var e = 0; e < entries.Length; e++)
         {
@@ -457,7 +468,7 @@ public sealed class SearchIndex
                 band = literalBand.Value;
             }
 
-            var among = band == MatchBand.Code ? VariantsWithText(query, entry, allowed[e], terms, board) : allowed[e];
+            var among = band == MatchBand.Code ? VariantsWithText(query, folded, entry, allowed[e], terms, board) : allowed[e];
             var choice = context.Choose(entry.Recipe, among)!;
             results.Add(new(entry.Recipe, choice.Variant, choice.Target, HitSection.Results, band, score, AliasWorthShowing(board, entry, phrase)));
         }
@@ -849,9 +860,9 @@ public sealed class SearchIndex
     /// Quem digita COUNT_BIG quer o código que tem COUNT_BIG, mesmo preferindo outra linguagem. Sem uma variante
     /// com tudo o que foi digitado, vale a sugestão de sempre.
     /// </summary>
-    private static uint VariantsWithText(ParsedQuery query, Entry entry, uint allowed, List<Term> terms, Scoreboard board)
+    private static uint VariantsWithText(ParsedQuery query, string folded, Entry entry, uint allowed, List<Term> terms, Scoreboard board)
     {
-        var whole = query.Literals.Count == 0 ? With(allowed, SearchText.Fold(query.Text)) : 0;
+        var whole = query.Literals.Count == 0 ? With(allowed, folded) : 0;
         if (whole != 0)
         {
             return whole;
@@ -1004,36 +1015,39 @@ public sealed class SearchIndex
 
         public int PreferenceRank(SearchHit hit) => selector.PreferenceRank(hit.Variant, hit.Target);
 
-        public int Compare(SearchHit a, SearchHit b)
+        public List<SearchHit> Sort(List<SearchHit> hits)
         {
-            var order = a.Band.CompareTo(b.Band);
-            if (order == 0)
-            {
-                // Diferenças mínimas de cobertura não devem vencer a preferência declarada.
-                order = Math.Round(b.Score * 20).CompareTo(Math.Round(a.Score * 20));
-            }
+            var (keys, sorted) = (hits.ConvertAll(KeyOf).ToArray(), hits.ToArray());
+            Array.Sort(keys, sorted);
+            return [.. sorted];
+        }
 
-            if (order == 0)
-            {
-                order = PreferenceRank(a).CompareTo(PreferenceRank(b));
-            }
+        /// <summary>Calculada uma vez por resultado. Uma palavra comum pode trazer milhares deles a cada tecla.</summary>
+        private SortKey KeyOf(SearchHit hit) => new(
+            hit.Band,
+            -Math.Round(hit.Score * 20),
+            PreferenceRank(hit),
+            favorites.Contains(hit.Recipe.Id) ? 0 : 1,
+            recent.GetValueOrDefault(hit.Recipe.Id, int.MaxValue),
+            -hit.Score,
+            hit.Recipe.Id);
+    }
 
-            if (order == 0)
-            {
-                order = favorites.Contains(b.Recipe.Id).CompareTo(favorites.Contains(a.Recipe.Id));
-            }
-
-            if (order == 0)
-            {
-                order = recent.GetValueOrDefault(a.Recipe.Id, int.MaxValue).CompareTo(recent.GetValueOrDefault(b.Recipe.Id, int.MaxValue));
-            }
-
-            if (order == 0)
-            {
-                order = b.Score.CompareTo(a.Score);
-            }
-
-            return order != 0 ? order : string.CompareOrdinal(a.Recipe.Id, b.Recipe.Id);
+    /// <summary>
+    /// Ordem dos resultados, do critério mais forte para o mais fraco. A nota arredondada vem antes porque
+    /// diferenças mínimas de cobertura não devem vencer a preferência declarada.
+    /// </summary>
+    private readonly record struct SortKey(MatchBand Band, double Grade, int Preference, int Favorite, int Recent, double Score, string Id) : IComparable<SortKey>
+    {
+        public int CompareTo(SortKey other)
+        {
+            var order = ((int)Band).CompareTo((int)other.Band);
+            order = order != 0 ? order : Grade.CompareTo(other.Grade);
+            order = order != 0 ? order : Preference.CompareTo(other.Preference);
+            order = order != 0 ? order : Favorite.CompareTo(other.Favorite);
+            order = order != 0 ? order : Recent.CompareTo(other.Recent);
+            order = order != 0 ? order : Score.CompareTo(other.Score);
+            return order != 0 ? order : string.CompareOrdinal(Id, other.Id);
         }
     }
 }
