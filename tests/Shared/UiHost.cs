@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Threading;
 using CodeCookbook.Windows;
+using CodeCookbook.Windows.Desktop;
 using CodeCookbook.Windows.Storage;
 
 namespace CodeCookbook.Testing;
@@ -39,6 +40,7 @@ internal static class UiHost
                 }
 
                 ThemeManager.Apply(ThemeChoice.Dark);
+                ComCleanup.MoveToIdle();
                 ready.SetResult(Dispatcher.CurrentDispatcher);
             }
             catch (Exception ex)

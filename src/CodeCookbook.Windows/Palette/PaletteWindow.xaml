@@ -255,8 +255,15 @@
         <Grid>
           <ListBox x:Name="ResultList" ItemsSource="{Binding Results}" SelectedItem="{Binding Selected, Mode=TwoWay}" Background="Transparent" BorderThickness="0" Padding="0"
                    Focusable="False" KeyboardNavigation.TabNavigation="None" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="True"
-                   VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel"
+                   VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.CacheLength="0"
                    HorizontalContentAlignment="Stretch" SelectionChanged="OnSelectionChanged" AutomationProperties.AutomationId="Resultados" AutomationProperties.Name="Resultados">
+            <ListBox.Template>
+              <ControlTemplate TargetType="ListBox">
+                <ScrollViewer x:Name="Scroller" Focusable="False">
+                  <ItemsPresenter />
+                </ScrollViewer>
+              </ControlTemplate>
+            </ListBox.Template>
             <ListBox.ItemContainerStyle>
               <Style TargetType="ListBoxItem">
                 <Setter Property="Focusable" Value="False" />
@@ -299,7 +306,7 @@
 
       <!-- Receita selecionada -->
       <Border x:Name="DetailPane" Grid.Column="1" Background="{DynamicResource PanelBrush}" CornerRadius="12,0,0,0" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,1,0,0"
-              Visibility="{Binding Detail, Converter={StaticResource TextVisibility}}">
+              Visibility="{Binding ShownDetail, Converter={StaticResource TextVisibility}}">
         <Grid>
           <!-- Formulário e prévia -->
           <Grid Visibility="{Binding IsReviewing, Converter={StaticResource InverseVisibility}}" Margin="20,14,16,14">
@@ -313,20 +320,20 @@
             <DockPanel>
               <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="8,-4,0,0">
                 <Button Style="{StaticResource IconButton}" Command="{Binding EditRecipe}" TabIndex="31" ToolTip="Editar receita (Ctrl + E)"
-                        AutomationProperties.AutomationId="EditarReceita" AutomationProperties.Name="Editar receita" Visibility="{Binding Detail.IsPersonal, Converter={StaticResource BoolToVisibility}}">
+                        AutomationProperties.AutomationId="EditarReceita" AutomationProperties.Name="Editar receita" Visibility="{Binding ShownDetail.IsPersonal, Converter={StaticResource BoolToVisibility}}">
                   <c:Icon Data="{StaticResource IconPencil}" Width="17" Height="17" />
                 </Button>
                 <Button Style="{StaticResource IconButton}" Command="{Binding DuplicateRecipe}" TabIndex="32" ToolTip="Criar uma cópia editável em Minhas receitas"
                         AutomationProperties.AutomationId="DuplicarReceita" AutomationProperties.Name="Criar cópia editável">
                   <c:Icon Data="{StaticResource IconDuplicate}" Width="17" Height="17" />
                 </Button>
-                <Button Command="{Binding Favorite}" Style="{StaticResource IconButton}" TabIndex="30" ToolTip="{Binding Detail.FavoriteName, StringFormat={}{0} (Ctrl + D)}"
-                        AutomationProperties.AutomationId="Favoritar" AutomationProperties.Name="{Binding Detail.FavoriteName}">
-                  <c:Icon Data="{StaticResource IconStar}" IsFilled="{Binding Detail.IsFavorite}" Width="18" Height="18">
+                <Button Command="{Binding Favorite}" Style="{StaticResource IconButton}" TabIndex="30" ToolTip="{Binding ShownDetail.FavoriteName, StringFormat={}{0} (Ctrl + D)}"
+                        AutomationProperties.AutomationId="Favoritar" AutomationProperties.Name="{Binding ShownDetail.FavoriteName}">
+                  <c:Icon Data="{StaticResource IconStar}" IsFilled="{Binding ShownDetail.IsFavorite}" Width="18" Height="18">
                     <c:Icon.Style>
                       <Style TargetType="c:Icon">
                         <Style.Triggers>
-                          <DataTrigger Binding="{Binding Detail.IsFavorite}" Value="True">
+                          <DataTrigger Binding="{Binding ShownDetail.IsFavorite}" Value="True">
                             <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
                           </DataTrigger>
                         </Style.Triggers>
@@ -336,10 +343,10 @@
                 </Button>
               </StackPanel>
               <StackPanel>
-                <TextBlock Text="{Binding Detail.Title}" FontFamily="{StaticResource DisplayFont}" FontSize="{StaticResource FontTitle}" FontWeight="SemiBold" TextWrapping="Wrap"
+                <TextBlock Text="{Binding ShownDetail.Title}" FontFamily="{StaticResource DisplayFont}" FontSize="{StaticResource FontTitle}" FontWeight="SemiBold" TextWrapping="Wrap"
                            AutomationProperties.AutomationId="TituloReceita" />
-                <TextBlock x:Name="SummaryText" Text="{Binding Detail.Summary}" Style="{StaticResource Body}" Margin="0,4,0,0" MaxHeight="58" TextTrimming="CharacterEllipsis" ToolTip="{Binding Detail.Summary}"
-                           Visibility="{Binding Detail.Summary, Converter={StaticResource TextVisibility}}" />
+                <TextBlock x:Name="SummaryText" Text="{Binding ShownDetail.Summary}" Style="{StaticResource Body}" Margin="0,4,0,0" MaxHeight="58" TextTrimming="CharacterEllipsis" ToolTip="{Binding ShownDetail.Summary}"
+                           Visibility="{Binding ShownDetail.Summary, Converter={StaticResource TextVisibility}}" />
                 <StackPanel Orientation="Horizontal" Margin="0,7,0,0">
                   <Border x:Name="EffectBadge" CornerRadius="4" Padding="7,1,7,2" Margin="0,0,9,0">
                     <Border.Style>
@@ -347,21 +354,21 @@
                         <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
                         <Setter Property="TextElement.Foreground" Value="{DynamicResource MutedBrush}" />
                         <Style.Triggers>
-                          <DataTrigger Binding="{Binding Detail.IsWrite}" Value="True">
+                          <DataTrigger Binding="{Binding ShownDetail.IsWrite}" Value="True">
                             <Setter Property="Background" Value="{DynamicResource WarningSoftBrush}" />
                             <Setter Property="TextElement.Foreground" Value="{DynamicResource WarningBrush}" />
                           </DataTrigger>
                         </Style.Triggers>
                       </Style>
                     </Border.Style>
-                    <TextBlock Text="{Binding Detail.EffectLabel}" FontSize="{StaticResource FontCaption}" AutomationProperties.AutomationId="Efeito" />
+                    <TextBlock Text="{Binding ShownDetail.EffectLabel}" FontSize="{StaticResource FontCaption}" AutomationProperties.AutomationId="Efeito" />
                   </Border>
-                  <TextBlock Text="{Binding Detail.TargetsLabel}" Style="{StaticResource Caption}" AutomationProperties.AutomationId="Destinos" />
+                  <TextBlock Text="{Binding ShownDetail.TargetsLabel}" Style="{StaticResource Caption}" AutomationProperties.AutomationId="Destinos" />
                 </StackPanel>
               </StackPanel>
             </DockPanel>
 
-            <ItemsControl Grid.Row="1" ItemsSource="{Binding Detail.Tabs}" Focusable="False" Margin="-4,10,0,0" AutomationProperties.AutomationId="Linguagens" AutomationProperties.Name="Linguagem da saída"
+            <ItemsControl Grid.Row="1" ItemsSource="{Binding ShownDetail.Tabs}" Focusable="False" Margin="-4,10,0,0" AutomationProperties.AutomationId="Linguagens" AutomationProperties.Name="Linguagem da saída"
                           KeyboardNavigation.DirectionalNavigation="Cycle" KeyboardNavigation.TabNavigation="Once" KeyboardNavigation.TabIndex="25">
               <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate>
@@ -377,18 +384,18 @@
             </ItemsControl>
 
             <ScrollViewer x:Name="FieldScroller" Grid.Row="2" VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,8,0,0" MaxHeight="230"
-                          Visibility="{Binding Detail.HasFields, Converter={StaticResource BoolToVisibility}}">
+                          Visibility="{Binding ShownDetail.HasFields, Converter={StaticResource BoolToVisibility}}">
               <StackPanel Margin="3,3,0,0">
-                <ItemsControl x:Name="FieldList" ItemsSource="{Binding Detail.RequiredFields}" Focusable="False" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="10">
+                <ItemsControl x:Name="FieldList" ItemsSource="{Binding ShownDetail.RequiredFields}" Focusable="False" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="10">
                   <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
                       <c:FieldPanel />
                     </ItemsPanelTemplate>
                   </ItemsControl.ItemsPanel>
                 </ItemsControl>
-                <ToggleButton IsChecked="{Binding Detail.ShowOptional}" Style="{StaticResource LinkButton}" Content="Mais opções" HorizontalAlignment="Left" Margin="-4,-2,0,4" TabIndex="11"
-                              FontSize="{StaticResource FontCaption}" AutomationProperties.AutomationId="MaisOpcoes" Visibility="{Binding Detail.HasOptionalFields, Converter={StaticResource BoolToVisibility}}" />
-                <ItemsControl ItemsSource="{Binding Detail.OptionalFields}" Focusable="False" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="12" Visibility="{Binding Detail.ShowOptional, Converter={StaticResource BoolToVisibility}}">
+                <ToggleButton IsChecked="{Binding ShownDetail.ShowOptional}" Style="{StaticResource LinkButton}" Content="Mais opções" HorizontalAlignment="Left" Margin="-4,-2,0,4" TabIndex="11"
+                              FontSize="{StaticResource FontCaption}" AutomationProperties.AutomationId="MaisOpcoes" Visibility="{Binding ShownDetail.HasOptionalFields, Converter={StaticResource BoolToVisibility}}" />
+                <ItemsControl ItemsSource="{Binding ShownDetail.OptionalFields}" Focusable="False" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="12" Visibility="{Binding ShownDetail.ShowOptional, Converter={StaticResource BoolToVisibility}}">
                   <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
                       <c:FieldPanel />
@@ -401,10 +408,10 @@
             <Border Grid.Row="3" Background="{DynamicResource CodeBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="10" Margin="0,8,0,0">
               <DockPanel Margin="14,8,6,8">
                 <DockPanel DockPanel.Dock="Top" Margin="0,0,8,6">
-                  <TextBlock DockPanel.Dock="Right" Text="{Binding Detail.VariantNote}" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Detail.VariantNote}" />
-                  <TextBlock Text="{Binding Detail.PasteHint}" Style="{StaticResource Caption}" AutomationProperties.AutomationId="OndeColar" />
+                  <TextBlock DockPanel.Dock="Left" Text="{Binding ShownDetail.PasteHint}" Style="{StaticResource Caption}" AutomationProperties.AutomationId="OndeColar" />
+                  <TextBlock Text="{Binding ShownDetail.VariantNote}" Style="{StaticResource Caption}" Margin="20,0,0,0" TextAlignment="Right" TextTrimming="CharacterEllipsis" ToolTip="{Binding ShownDetail.VariantNote}" />
                 </DockPanel>
-                <c:CodeView x:Name="Preview" Preview="{Binding Detail.Preview}" FontSize="13" IsTabStop="False" AutomationProperties.AutomationId="Previa" AutomationProperties.Name="Prévia do código" />
+                <c:CodeView x:Name="Preview" Preview="{Binding ShownDetail.Preview}" FontSize="13" IsTabStop="False" AutomationProperties.AutomationId="Previa" AutomationProperties.Name="Prévia do código" />
               </DockPanel>
             </Border>
           </Grid>
@@ -416,9 +423,9 @@
                 <c:Icon Data="{StaticResource IconWarning}" Width="20" Height="20" Foreground="{DynamicResource WarningBrush}" Margin="0,0,9,0" />
                 <TextBlock Text="Revise antes de copiar" FontFamily="{StaticResource DisplayFont}" FontSize="{StaticResource FontTitle}" FontWeight="SemiBold" />
               </StackPanel>
-              <TextBlock Text="{Binding Detail.Review.Warning}" Style="{StaticResource Body}" Margin="0,6,0,10" />
+              <TextBlock Text="{Binding ShownDetail.Review.Warning}" Style="{StaticResource Body}" Margin="0,6,0,10" />
               <Border Background="{DynamicResource WarningSoftBrush}" CornerRadius="{StaticResource RadiusMedium}" Padding="14,9">
-                <ItemsControl ItemsSource="{Binding Detail.Review.Rows}" Focusable="False" Grid.IsSharedSizeScope="True">
+                <ItemsControl ItemsSource="{Binding ShownDetail.Review.Rows}" Focusable="False" Grid.IsSharedSizeScope="True">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate>
                       <Grid Margin="0,2">
@@ -433,7 +440,7 @@
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
               </Border>
-              <ItemsControl ItemsSource="{Binding Detail.Review.Preconditions}" Focusable="False" Margin="0,12,0,0">
+              <ItemsControl ItemsSource="{Binding ShownDetail.Review.Preconditions}" Focusable="False" Margin="0,12,0,0">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate>
                     <DockPanel Margin="0,0,0,5">
@@ -443,22 +450,22 @@
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
-              <StackPanel Visibility="{Binding Detail.Review.DiagnosticTitle, Converter={StaticResource TextVisibility}}" Margin="0,8,0,0">
+              <StackPanel Visibility="{Binding ShownDetail.Review.DiagnosticTitle, Converter={StaticResource TextVisibility}}" Margin="0,8,0,0">
                 <DockPanel>
                   <Button DockPanel.Dock="Right" Content="Copiar diagnóstico" Command="{Binding CopyDiagnostic}" Style="{StaticResource OutlineButton}" Padding="10,5" TabIndex="15"
                           AutomationProperties.AutomationId="CopiarDiagnostico" />
                   <StackPanel VerticalAlignment="Center">
-                    <TextBlock Text="{Binding Detail.Review.DiagnosticTitle}" FontWeight="SemiBold" />
-                    <TextBlock Text="{Binding Detail.Review.DiagnosticSummary}" Style="{StaticResource Caption}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding ShownDetail.Review.DiagnosticTitle}" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding ShownDetail.Review.DiagnosticSummary}" Style="{StaticResource Caption}" TextWrapping="Wrap" />
                   </StackPanel>
                 </DockPanel>
                 <Border Background="{DynamicResource CodeBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="10" Margin="0,8,0,0" Padding="14,10,6,10">
-                  <c:CodeView Preview="{Binding Detail.Review.Diagnostic}" FontSize="12.5" IsTabStop="False" MaxHeight="150" AutomationProperties.AutomationId="PreviaDiagnostico" AutomationProperties.Name="Código do diagnóstico" />
+                  <c:CodeView Preview="{Binding ShownDetail.Review.Diagnostic}" FontSize="12.5" IsTabStop="False" MaxHeight="150" AutomationProperties.AutomationId="PreviaDiagnostico" AutomationProperties.Name="Código do diagnóstico" />
                 </Border>
               </StackPanel>
               <TextBlock Text="Código de escrita" FontWeight="SemiBold" Margin="0,16,0,0" />
               <Border Background="{DynamicResource CodeBrush}" BorderBrush="{DynamicResource WarningBrush}" BorderThickness="1" CornerRadius="10" Margin="0,8,0,0" Padding="14,10,6,10">
-                <c:CodeView Preview="{Binding Detail.Preview}" FontSize="12.5" IsTabStop="False" MaxHeight="260" AutomationProperties.AutomationId="PreviaEscrita" AutomationProperties.Name="Código de escrita" />
+                <c:CodeView Preview="{Binding ShownDetail.Preview}" FontSize="12.5" IsTabStop="False" MaxHeight="260" AutomationProperties.AutomationId="PreviaEscrita" AutomationProperties.Name="Código de escrita" />
               </Border>
             </StackPanel>
           </ScrollViewer>

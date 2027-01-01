@@ -28,6 +28,7 @@ public partial class PaletteWindow : Window
     private nint handle;
     private bool isCompact;
     private bool isPlacing;
+    private bool isDetailPending;
 
     public PaletteWindow(PaletteViewModel viewModel)
     {
@@ -60,6 +61,7 @@ public partial class PaletteWindow : Window
         WindowPlacement.Cloak(handle, true);
         ShowActivated = false;
         Opacity = 0;
+        viewModel.ShowDetail();
         Show();
         UpdateLayout();
         Hide();
@@ -171,6 +173,12 @@ public partial class PaletteWindow : Window
         if (e.Handled)
         {
             return;
+        }
+
+        if (e.Key == Key.Tab)
+        {
+            // O próximo controle pode estar no detalhe que ainda vai ser desenhado.
+            viewModel.ShowDetail();
         }
 
         e.Handled = (e.Key, Keyboard.Modifiers) switch
@@ -289,6 +297,7 @@ public partial class PaletteWindow : Window
     /// <summary>Nulo leva ao botão principal.</summary>
     private void FocusField(FieldViewModel? field)
     {
+        viewModel.ShowDetail();
         UpdateLayoutMode();
         UpdateLayout();
         if (field is null)
@@ -331,7 +340,17 @@ public partial class PaletteWindow : Window
             return;
         }
 
-        ResultList.ScrollIntoView(item);
+        // Cada busca troca a lista e escolhe a primeira linha. ScrollIntoView criaria as linhas ali mesmo,
+        // refazendo o layout inteiro a cada letra digitada.
+        if (ReferenceEquals(item, viewModel.Results[0]))
+        {
+            (ResultList.Template.FindName("Scroller", ResultList) as ScrollViewer)?.ScrollToTop();
+        }
+        else
+        {
+            ResultList.ScrollIntoView(item);
+        }
+
         if (SearchBox.IsKeyboardFocused)
         {
             Announce(item.AccessibleName);
@@ -418,8 +437,11 @@ public partial class PaletteWindow : Window
         switch (e.PropertyName)
         {
             case nameof(PaletteViewModel.IsAdjusting):
+                UpdateLayoutMode();
+                break;
             case nameof(PaletteViewModel.Detail):
                 UpdateLayoutMode();
+                ShowDetailAfterList();
                 break;
             case nameof(PaletteViewModel.IsReviewing) when !viewModel.IsReviewing:
                 ReviewScroller.ScrollToTop();
@@ -430,6 +452,29 @@ public partial class PaletteWindow : Window
             case nameof(PaletteViewModel.Status) when viewModel.Status is { } status:
                 StatusText.SetResourceReference(TextBlock.ForegroundProperty, status.Kind == StatusKind.Problem ? "DangerBrush" : "MutedBrush");
                 break;
+        }
+    }
+
+    /// <summary>
+    /// Nesta prioridade o WPF primeiro desenha a lista e atende as teclas à espera. Ao digitar depressa, só o
+    /// último detalhe chega a ser montado.
+    /// </summary>
+    private void ShowDetailAfterList()
+    {
+        if (viewModel.Detail is null)
+        {
+            viewModel.ShowDetail();
+        }
+        else if (!isDetailPending)
+        {
+            isDetailPending = true;
+            Dispatcher.InvokeAsync(
+                () =>
+                {
+                    isDetailPending = false;
+                    viewModel.ShowDetail();
+                },
+                DispatcherPriority.Background);
         }
     }
 

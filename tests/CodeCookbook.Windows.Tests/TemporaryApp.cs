@@ -44,6 +44,14 @@ internal sealed class TemporaryApp : IDisposable
         return path;
     }
 
+    public static Recipe Personal(string id, string title) => new()
+    {
+        Id = id,
+        Title = title,
+        Origin = RecipeOrigin.Personal,
+        Variants = [new() { Output = Output.PySpark, Targets = [Target.Generic], Body = Template.Literal("x = 1") }],
+    };
+
     public static void CopyCatalog(string root)
     {
         var target = Directory.CreateDirectory(Path.Combine(root, "catalog")).FullName;

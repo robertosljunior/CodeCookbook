@@ -50,9 +50,10 @@ public sealed class SearchIndex
     /// <summary>Posição de um token. <c>Index</c> é o título ou alias, ou a variante quando é código.</summary>
     private readonly record struct Posting(int Entry, Field Field, int Index);
 
-    private sealed record Entry(Recipe Recipe, int Position, string FoldedDetails, string[] FoldedCode);
+    /// <summary>As frases de uma receita são contíguas: primeiro o título, depois os aliases.</summary>
+    private sealed record Entry(Recipe Recipe, int Position, int TitlePhrase, int EndPhrase, string FoldedDetails, string[] FoldedCode);
 
-    private sealed record PhraseInfo(int Entry, string Text, string Folded, int TokenCount, bool IsTitle);
+    private sealed record PhraseInfo(string Text, string Folded, int TokenCount);
 
     private sealed record Term(string Text, string Stem, bool IsWeak, bool IsLast);
 
@@ -115,12 +116,13 @@ public sealed class SearchIndex
         foreach (var recipe in recipes)
         {
             var id = entries.Count;
-            foreach (var (text, isTitle) in recipe.Aliases.Select(a => (a, false)).Prepend((recipe.Title, true)))
+            var titlePhrase = phrases.Count;
+            foreach (var text in recipe.Aliases.Prepend(recipe.Title))
             {
                 var folded = SearchText.Fold(text);
                 var count = SearchText.Segments(text).Count(t => !SearchText.IsConnective(t.Text));
                 AddText(text, new(id, Field.Phrase, phrases.Count));
-                phrases.Add(new(id, text, folded, Math.Max(count, 1), isTitle));
+                phrases.Add(new(text, folded, Math.Max(count, 1)));
 
                 var compact = SearchText.Compact(text);
                 if (!exact.TryGetValue(compact, out var owners))
@@ -147,7 +149,7 @@ public sealed class SearchIndex
                 AddText(code[v], new(id, Field.Code, v));
             }
 
-            entries.Add(new(recipe, id, SearchText.Fold(details), [.. code.Select(SearchText.Fold)]));
+            entries.Add(new(recipe, id, titlePhrase, phrases.Count, SearchText.Fold(details), [.. code.Select(SearchText.Fold)]));
         }
 
         var vocabulary = tokens.Keys.ToArray();
@@ -356,15 +358,16 @@ public sealed class SearchIndex
                 continue;
             }
 
-            var literalBand = MatchLiterals(entries[e], query.Literals, allowed[e]);
+            var entry = entries[e];
+            var literalBand = MatchLiterals(entry, query.Literals, allowed[e]);
             if (literalBand is null)
             {
                 continue;
             }
 
             var (band, score, phrase) = exact.Contains(e)
-                ? (MatchBand.Exact, 1.0, BestPhrase(board, e))
-                : Score(board, e, terms, idf);
+                ? (MatchBand.Exact, 1.0, BestPhrase(board, entry))
+                : Score(board, entry, terms, idf);
             if (terms.Count == 0)
             {
                 (band, score) = (literalBand.Value, 1.0);
@@ -378,9 +381,8 @@ public sealed class SearchIndex
                 band = literalBand.Value;
             }
 
-            var choice = context.Choose(entries[e].Recipe)!;
-            results.Add(new(entries[e].Recipe, choice.Variant, choice.Target, HitSection.Results, band, score,
-                AliasWorthShowing(board, e, phrase)));
+            var choice = context.Choose(entry.Recipe)!;
+            results.Add(new(entry.Recipe, choice.Variant, choice.Target, HitSection.Results, band, score, AliasWorthShowing(board, entry, phrase)));
         }
 
         // Uma resposta com todos os termos dispensa as que só têm alguns.
@@ -556,7 +558,7 @@ public sealed class SearchIndex
         return weights;
     }
 
-    private (MatchBand Band, double Score, PhraseInfo? Phrase) Score(Scoreboard board, int entry, List<Term> terms, double[] idf)
+    private (MatchBand Band, double Score, int? Phrase) Score(Scoreboard board, Entry entry, List<Term> terms, double[] idf)
     {
         var worst = TermMatch.Title;
         double total = 0, sum = 0, bonus = 0;
@@ -564,7 +566,7 @@ public sealed class SearchIndex
         var matched = 0;
         for (var t = 0; t < terms.Count; t++)
         {
-            var match = board.MatchOf(entry, t);
+            var match = board.MatchOf(entry.Position, t);
             if (terms[t].IsWeak)
             {
                 bonus += match == TermMatch.None ? 0 : 0.03;
@@ -581,7 +583,7 @@ public sealed class SearchIndex
             if (match != TermMatch.None)
             {
                 matched++;
-                sum += idf[t] * board.QualityOf(entry, t) * (0.6 + (0.4 * PhraseCoverage(board, entry, t)));
+                sum += idf[t] * board.QualityOf(entry.Position, t) * (0.6 + (0.4 * PhraseCoverage(board, entry, t)));
             }
         }
 
@@ -591,7 +593,7 @@ public sealed class SearchIndex
         }
 
         var phrase = BestPhrase(board, entry);
-        var together = phrase is null ? 0 : BitOperations.PopCount(board.PhraseTerms[PhraseIndex(entry, phrase)]);
+        var together = phrase is { } index ? BitOperations.PopCount(board.PhraseTerms[index]) : 0;
         var score = (sum / total) + bonus + (strong > 1 ? 0.1 * Math.Min(together, strong) / strong : 0);
         var band = worst switch
         {
@@ -607,15 +609,15 @@ public sealed class SearchIndex
     }
 
     /// <summary>Quanto do título ou alias que contém o termo foi coberto pela consulta.</summary>
-    private double PhraseCoverage(Scoreboard board, int entry, int term)
+    private double PhraseCoverage(Scoreboard board, Entry entry, int term)
     {
         double best = 0;
-        foreach (var index in PhrasesOf(entry))
+        for (var i = entry.TitlePhrase; i < entry.EndPhrase; i++)
         {
-            var mask = board.PhraseTerms[index];
+            var mask = board.PhraseTerms[i];
             if ((mask & (1u << term)) != 0)
             {
-                best = Math.Max(best, Math.Min(1.0, (double)BitOperations.PopCount(mask) / phrases[index].TokenCount));
+                best = Math.Max(best, Math.Min(1.0, (double)BitOperations.PopCount(mask) / phrases[i].TokenCount));
             }
         }
 
@@ -623,56 +625,26 @@ public sealed class SearchIndex
     }
 
     /// <summary>O alias só aparece quando cobre algum termo que o título não mostra sozinho.</summary>
-    private string? AliasWorthShowing(Scoreboard board, int entry, PhraseInfo? phrase) =>
-        phrase is { IsTitle: false } && (board.PhraseTerms[PhraseIndex(entry, phrase)] & ~board.PhraseTerms[FirstPhrase(entry)]) != 0
-            ? phrase.Text
+    private string? AliasWorthShowing(Scoreboard board, Entry entry, int? phrase) =>
+        phrase is { } index && index != entry.TitlePhrase && (board.PhraseTerms[index] & ~board.PhraseTerms[entry.TitlePhrase]) != 0
+            ? phrases[index].Text
             : null;
 
-    private PhraseInfo? BestPhrase(Scoreboard board, int entry)
+    private int? BestPhrase(Scoreboard board, Entry entry)
     {
-        PhraseInfo? best = null;
+        int? best = null;
         (int Terms, double Coverage) bestKey = (0, 0);
-        foreach (var index in PhrasesOf(entry))
+        for (var i = entry.TitlePhrase; i < entry.EndPhrase; i++)
         {
-            var terms = BitOperations.PopCount(board.PhraseTerms[index]);
-            var key = (terms, (double)terms / phrases[index].TokenCount);
+            var terms = BitOperations.PopCount(board.PhraseTerms[i]);
+            var key = (terms, (double)terms / phrases[i].TokenCount);
             if (terms > 0 && key.CompareTo(bestKey) > 0)
             {
-                (best, bestKey) = (phrases[index], key);
+                (best, bestKey) = (i, key);
             }
         }
 
         return best;
-    }
-
-    private IEnumerable<int> PhrasesOf(int entry)
-    {
-        // As frases de uma receita são contíguas: título e depois aliases.
-        for (var i = FirstPhrase(entry); i < phrases.Length && phrases[i].Entry == entry; i++)
-        {
-            yield return i;
-        }
-    }
-
-    private int PhraseIndex(int entry, PhraseInfo phrase) => PhrasesOf(entry).First(i => ReferenceEquals(phrases[i], phrase));
-
-    private int FirstPhrase(int entry)
-    {
-        var (low, high) = (0, phrases.Length);
-        while (low < high)
-        {
-            var middle = (low + high) / 2;
-            if (phrases[middle].Entry < entry)
-            {
-                low = middle + 1;
-            }
-            else
-            {
-                high = middle;
-            }
-        }
-
-        return low;
     }
 
     /// <summary>Texto entre aspas precisa aparecer exatamente, sem aproximação. Nulo quando não aparece.</summary>
@@ -682,7 +654,7 @@ public sealed class SearchIndex
         foreach (var literal in literals)
         {
             MatchBand? band =
-                PhrasesOf(entry.Position).Any(i => phrases[i].Folded.Contains(literal, StringComparison.Ordinal)) ? MatchBand.Title
+                phrases[entry.TitlePhrase..entry.EndPhrase].Any(p => p.Folded.Contains(literal, StringComparison.Ordinal)) ? MatchBand.Title
                 : entry.FoldedDetails.Contains(literal, StringComparison.Ordinal) ? MatchBand.Details
                 : entry.FoldedCode.Where((code, v) => (allowed & (1u << v)) != 0 && code.Contains(literal, StringComparison.Ordinal)).Any() ? MatchBand.Code
                 : null;
@@ -789,7 +761,7 @@ public sealed class SearchIndex
 
         public VariantChoice? Choose(Recipe recipe) => AllowedVariants(recipe) == 0 ? null : selector.Choose(recipe);
 
-        public int PreferenceRank(SearchHit hit) => selector.PreferenceRank(new(hit.Variant, hit.Target));
+        public int PreferenceRank(SearchHit hit) => selector.PreferenceRank(hit.Variant, hit.Target);
 
         public int Compare(SearchHit a, SearchHit b)
         {

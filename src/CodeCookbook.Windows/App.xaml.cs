@@ -45,6 +45,7 @@ public sealed partial class App : Application, IDisposable
     {
         base.OnStartup(e);
         DispatcherUnhandledException += OnUnexpectedError;
+        ComCleanup.MoveToIdle();
 
         folder = new DataFolder(AppContext.BaseDirectory);
         folder.CleanInterruptedWrites();

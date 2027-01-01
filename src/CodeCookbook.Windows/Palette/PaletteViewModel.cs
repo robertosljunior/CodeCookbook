@@ -26,6 +26,7 @@ public sealed class PaletteViewModel : ObservableObject
     private IReadOnlyList<ResultItem> results = [];
     private ResultItem? selected;
     private DetailViewModel? detail;
+    private DetailViewModel? shownDetail;
     private EmptyState? empty;
     private StatusMessage? status;
     private IReadOnlyList<FilterChip> chips = [];
@@ -193,6 +194,7 @@ public sealed class PaletteViewModel : ObservableObject
 
     // ---------------------------------------------------------------- detalhe
 
+    /// <summary>Detalhe do resultado selecionado. Toda ação usa este, mesmo que a janela ainda vá desenhá-lo.</summary>
     public DetailViewModel? Detail
     {
         get => detail;
@@ -212,6 +214,16 @@ public sealed class PaletteViewModel : ObservableObject
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Detalhe desenhado na janela. Montar formulário e prévia leva mais tempo que buscar, então a janela o
+    /// atualiza logo depois da lista, e quem está digitando não espera por ele.
+    /// </summary>
+    public DetailViewModel? ShownDetail
+    {
+        get => shownDetail;
+        private set => Set(ref shownDetail, value);
     }
 
     /// <summary>O foco está nos campos, não na busca. Em janela estreita decide o que aparece.</summary>
@@ -393,6 +405,8 @@ public sealed class PaletteViewModel : ObservableObject
 
     public void CycleVariant(int delta) => Detail?.Cycle(delta);
 
+    public void ShowDetail() => ShownDetail = Detail;
+
     /// <summary>
     /// Backspace sobre um filtro. Logo depois de uma palavra reconhecida remove a expressão inteira; no
     /// início do campo remove o último filtro clicado. Devolve a nova posição do cursor, ou nulo para
@@ -469,7 +483,7 @@ public sealed class PaletteViewModel : ObservableObject
             items.Add(new ResultItem(
                 hit,
                 ActiveChoice(hit.Recipe, selector, new(hit.Variant, hit.Target)),
-                response.Highlight(hit.Recipe.Title),
+                response,
                 hit.Section == section ? null : SectionTitle(hit.Section),
                 userData.IsFavorite(hit.Recipe.Id)));
             section = hit.Section;

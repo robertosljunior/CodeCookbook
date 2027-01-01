@@ -30,7 +30,7 @@ public sealed class StorageTests : IDisposable
     public void Receita_salva_aparece_na_busca_na_hora_e_depois_de_reabrir()
     {
         var session = app.Open();
-        var recipe = Personal(session.Library.NewId(), "Listar partições esquecidas");
+        var recipe = TemporaryApp.Personal(session.Library.NewId(), "Listar partições esquecidas");
         Assert.True(session.Library.Save(recipe).Saved);
         session.Search("particoes esquecidas");
         Assert.Equal(recipe.Id, session.Palette.Selected!.Recipe.Id);
@@ -45,7 +45,7 @@ public sealed class StorageTests : IDisposable
     public void Arquivo_em_uso_mantem_o_conteudo_antigo_e_avisa()
     {
         var session = app.Open();
-        var recipe = Personal(session.Library.NewId(), "Antes");
+        var recipe = TemporaryApp.Personal(session.Library.NewId(), "Antes");
         session.Library.Save(recipe);
         var path = Path.Combine(app.Recipes, recipe.Id + ".json");
         var before = File.ReadAllText(path);
@@ -114,7 +114,7 @@ public sealed class StorageTests : IDisposable
     public void Receita_ilegivel_e_ignorada_sem_afetar_as_outras_e_sem_ser_alterada()
     {
         var good = app.Open();
-        var recipe = Personal(good.Library.NewId(), "Boa");
+        var recipe = TemporaryApp.Personal(good.Library.NewId(), "Boa");
         good.Library.Save(recipe);
         var broken = app.WriteData(Path.Combine("recipes", "pessoal.quebrada.json"), "{ quebrado");
         var newer = app.WriteData(Path.Combine("recipes", "pessoal.futura.json"), "{ \"schemaVersion\": 7 }");
@@ -126,7 +126,7 @@ public sealed class StorageTests : IDisposable
         Assert.Equal("{ \"schemaVersion\": 7 }", File.ReadAllText(newer));
 
         // Um identificador cujo arquivo não pôde ser lido nunca é reaproveitado.
-        Assert.False(session.Library.Save(Personal("pessoal.quebrada", "Outra")).Saved);
+        Assert.False(session.Library.Save(TemporaryApp.Personal("pessoal.quebrada", "Outra")).Saved);
         Assert.Equal("{ quebrado", File.ReadAllText(broken));
     }
 
@@ -134,8 +134,8 @@ public sealed class StorageTests : IDisposable
     public void Identificador_repetido_ou_do_catalogo_nao_substitui_nada()
     {
         var copy = File.ReadAllText(Path.Combine(app.Root, "catalog", "table.read.json"));
-        app.WriteData(Path.Combine("recipes", "a.json"), RecipeWriter.Write(Personal("pessoal.igual", "Primeira")));
-        app.WriteData(Path.Combine("recipes", "b.json"), RecipeWriter.Write(Personal("pessoal.igual", "Segunda")));
+        app.WriteData(Path.Combine("recipes", "a.json"), RecipeWriter.Write(TemporaryApp.Personal("pessoal.igual", "Primeira")));
+        app.WriteData(Path.Combine("recipes", "b.json"), RecipeWriter.Write(TemporaryApp.Personal("pessoal.igual", "Segunda")));
         app.WriteData(Path.Combine("recipes", "c.json"), copy);
 
         var session = app.Open();
@@ -143,7 +143,7 @@ public sealed class StorageTests : IDisposable
         Assert.Equal(RecipeOrigin.Factory, session.Library.Find("table.read")!.Origin);
         Assert.Equal(["b.json", "c.json"], session.Library.Issues.Select(i => i.FileName));
         Assert.Equal(13, session.Library.Index.Count);
-        Assert.False(session.Library.Save(Personal("table.read", "Invasora")).Saved);
+        Assert.False(session.Library.Save(TemporaryApp.Personal("table.read", "Invasora")).Saved);
         Assert.False(session.Library.Delete("table.read").Saved);
         Assert.Equal(copy, File.ReadAllText(Path.Combine(app.Recipes, "c.json")));
     }
@@ -151,9 +151,9 @@ public sealed class StorageTests : IDisposable
     [Fact]
     public void Editar_mantem_o_arquivo_de_origem_mesmo_com_outro_nome()
     {
-        var path = app.WriteData(Path.Combine("recipes", "meu nome.json"), RecipeWriter.Write(Personal("pessoal.x", "Antes")));
+        var path = app.WriteData(Path.Combine("recipes", "meu nome.json"), RecipeWriter.Write(TemporaryApp.Personal("pessoal.x", "Antes")));
         var session = app.Open();
-        Assert.True(session.Library.Save(Personal("pessoal.x", "Depois")).Saved);
+        Assert.True(session.Library.Save(TemporaryApp.Personal("pessoal.x", "Depois")).Saved);
         Assert.Contains("Depois", File.ReadAllText(path), StringComparison.Ordinal);
         Assert.Single(Directory.GetFiles(app.Recipes));
         Assert.True(session.Library.Delete("pessoal.x").Saved);
@@ -210,7 +210,7 @@ public sealed class StorageTests : IDisposable
     public void Pasta_movida_leva_tudo_junto()
     {
         var session = app.Open();
-        var recipe = Personal(session.Library.NewId(), "Vai junto");
+        var recipe = TemporaryApp.Personal(session.Library.NewId(), "Vai junto");
         session.Library.Save(recipe);
         session.UserData.SetFavorite(recipe.Id, true);
         session.UserData.Save(session.UserData.Settings with { Theme = ThemeChoice.Light });
@@ -230,7 +230,7 @@ public sealed class StorageTests : IDisposable
     public void Atualizar_o_catalogo_preserva_a_pasta_data()
     {
         var session = app.Open();
-        var recipe = Personal(session.Library.NewId(), "Minha");
+        var recipe = TemporaryApp.Personal(session.Library.NewId(), "Minha");
         session.Library.Save(recipe);
         session.UserData.SetFavorite("quality.duplicates", true);
         var before = Snapshot();
@@ -263,7 +263,7 @@ public sealed class StorageTests : IDisposable
             Assert.False(session.Folder.IsWritable);
             Assert.Equal(12, session.Library.Index.Count);
 
-            var saved = session.Library.Save(Personal("pessoal.y", "Não cabe"));
+            var saved = session.Library.Save(TemporaryApp.Personal("pessoal.y", "Não cabe"));
             Assert.Equal((false, DataFolder.ReadOnlyMessage), (saved.Saved, saved.Message));
             Assert.Null(session.Library.Find("pessoal.y"));
 
@@ -299,12 +299,4 @@ public sealed class StorageTests : IDisposable
     private string Snapshot() => string.Join("\n", Directory.GetFiles(app.Data, "*", SearchOption.AllDirectories)
         .Order(StringComparer.Ordinal)
         .Select(f => $"{Path.GetRelativePath(app.Data, f)}:{File.ReadAllText(f)}"));
-
-    private static Recipe Personal(string id, string title) => new()
-    {
-        Id = id,
-        Title = title,
-        Origin = RecipeOrigin.Personal,
-        Variants = [new() { Output = Output.PySpark, Targets = [Target.Generic], Body = Template.Literal("x = 1") }],
-    };
 }

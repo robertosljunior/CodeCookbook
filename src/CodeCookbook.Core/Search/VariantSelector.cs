@@ -71,11 +71,11 @@ public sealed class VariantSelector
     public IReadOnlyList<VariantChoice> Compatible(Recipe recipe)
     {
         var best = new SortedDictionary<Output, (VariantChoice Choice, int Rank)>();
-        foreach (var (choice, rank) in Candidates(recipe))
+        foreach (var (variant, target, rank) in Candidates(recipe))
         {
-            if (!best.TryGetValue(choice.Variant.Output, out var current) || rank < current.Rank)
+            if (!best.TryGetValue(variant.Output, out var current) || rank < current.Rank)
             {
-                best[choice.Variant.Output] = (choice, rank);
+                best[variant.Output] = (new(variant, target), rank);
             }
         }
 
@@ -85,27 +85,26 @@ public sealed class VariantSelector
     /// <summary>A saída sugerida: plataforma preferida primeiro, depois a linguagem mais próxima da preferida.</summary>
     public VariantChoice? Choose(Recipe recipe)
     {
-        VariantChoice? best = null;
-        var bestRank = int.MaxValue;
-        foreach (var (choice, rank) in Candidates(recipe))
+        (RecipeVariant? Variant, Target Target, int Rank) best = (null, default, int.MaxValue);
+        foreach (var candidate in Candidates(recipe))
         {
-            if (rank < bestRank)
+            if (candidate.Rank < best.Rank)
             {
-                (best, bestRank) = (choice, rank);
+                best = candidate;
             }
         }
 
-        return best;
+        return best.Variant is null ? null : new(best.Variant, best.Target);
     }
 
     /// <summary>Zero quando plataforma e linguagem são as preferidas. Usado para desempatar resultados.</summary>
-    public int PreferenceRank(VariantChoice choice)
+    public int PreferenceRank(RecipeVariant variant, Target target)
     {
-        ArgumentNullException.ThrowIfNull(choice);
-        return (MatchesPlatform(choice.Target) ? 0 : 2) + (choice.Variant.Output == preference.Output ? 0 : 1);
+        ArgumentNullException.ThrowIfNull(variant);
+        return (MatchesPlatform(target) ? 0 : 2) + (variant.Output == preference.Output ? 0 : 1);
     }
 
-    private IEnumerable<(VariantChoice Choice, int Rank)> Candidates(Recipe recipe)
+    private IEnumerable<(RecipeVariant Variant, Target Target, int Rank)> Candidates(Recipe recipe)
     {
         var allowed = AllowedMask(recipe);
         for (var v = 0; v < Math.Min(recipe.Variants.Count, MaxVariants); v++)
@@ -121,7 +120,7 @@ public sealed class VariantSelector
                 if (targets is null || targets.Contains(target))
                 {
                     var rank = (MatchesPlatform(target) ? 0 : OtherPlatform) + OutputPreference.Distance(preference.Output, variant.Output);
-                    yield return (new(variant, target), rank);
+                    yield return (variant, target, rank);
                 }
             }
         }

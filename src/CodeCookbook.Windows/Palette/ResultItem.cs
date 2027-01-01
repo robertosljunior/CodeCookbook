@@ -4,17 +4,19 @@ using CodeCookbook.Core.Search;
 namespace CodeCookbook.Windows.Palette;
 
 /// <summary>Linha da lista. Mostra a saída que será copiada, para que nada mude de linguagem sem aviso.</summary>
-public sealed class ResultItem(SearchHit hit, VariantChoice choice, IReadOnlyList<TextRange> matches, string? section, bool isFavorite)
+public sealed class ResultItem(SearchHit hit, VariantChoice choice, SearchResponse response, string? section, bool isFavorite)
     : ObservableObject
 {
     private VariantChoice choice = choice;
     private bool isFavorite = isFavorite;
+    private IReadOnlyList<TextRange>? matches;
 
     public Recipe Recipe => hit.Recipe;
 
     public string Title => hit.Recipe.Title;
 
-    public IReadOnlyList<TextRange> Matches { get; } = matches;
+    /// <summary>Calculado só quando a linha aparece. Uma letra pode trazer milhares de receitas.</summary>
+    public IReadOnlyList<TextRange> Matches => matches ??= response.Highlight(Title);
 
     public string Summary => hit.Recipe.Summary;
 
