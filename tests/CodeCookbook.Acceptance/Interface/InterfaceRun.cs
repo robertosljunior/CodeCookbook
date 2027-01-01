@@ -28,6 +28,7 @@ internal sealed partial class InterfaceRun : IDisposable
     private ushort[] hotkey = DefaultHotkey;
     private Ui palette = null!;
     private int passed;
+    private int skipped;
     private int photos;
 
     private InterfaceRun(string package, string evidence)
@@ -101,14 +102,14 @@ internal sealed partial class InterfaceRun : IDisposable
         Step("A4 · Filtros por menu e equivalência inexistente", Filters);
         Step("A5 · MERGE bloqueado, revisado e copiado só a pedido", Merge);
         Step("A8 · Área de transferência ocupada", BusyClipboard);
-        Step("Navegação só pelo teclado e foco visível", KeyboardPath);
+        Step("Navegação só pelo teclado, com nome para leitor de tela", KeyboardPath);
         Step("Clicar fora oculta, mas preserva campos preenchidos", ClickOutside);
         Step("Percurso 3 · Criar, buscar, duplicar e parametrizar", PersonalRecipe);
         Step("Favorito, recentes e preferências", Preferences);
         Step("Monitor secundário e escala", SecondMonitor);
         Step("Tempo do atalho até a busca em foco", OpeningTimes);
         Step("Sem conexões de rede", NoNetwork);
-        Step("Bandeja: Sair libera atalho e processo", ExitFromTray);
+        Step("Bandeja: itens do menu, Sair com rascunho, atalho e processo liberados", TrayMenu);
         Step("A6 · Nada do que foi digitado fica em disco", Privacy);
         Step("A7 · Pasta movida mantém atalho, receita e favorito", MovedFolder);
         Step("A8 · JSON ilegível não impede o uso nem é alterado", DamagedFiles);
@@ -116,7 +117,7 @@ internal sealed partial class InterfaceRun : IDisposable
         Step("A10 · Atualização com a pasta data", Update);
 
         Console.WriteLine();
-        Console.WriteLine($"{passed} aprovados, {failures.Count} com falha, {total.Elapsed.TotalSeconds:F0} s");
+        Console.WriteLine($"{passed} aprovados, {failures.Count} com falha, {skipped} não executados, {total.Elapsed.TotalSeconds:F0} s");
         foreach (var failure in failures)
         {
             Console.WriteLine($"  {failure}");
@@ -322,21 +323,33 @@ internal sealed partial class InterfaceRun : IDisposable
     {
         Open();
         var visited = new List<string>();
+        var unnamed = new List<string>();
         for (var i = 0; i < 40; i++)
         {
             keyboard.Press(Keyboard.Tab);
             Thread.Sleep(25);
-            var id = Ui.FocusedId;
+            var (id, name) = Ui.Focused;
             if (visited.Count > 0 && id == visited[0])
             {
                 break;
             }
 
             visited.Add(id);
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                unnamed.Add(id);
+            }
+
+            if (id == "AcaoPrincipal")
+            {
+                // O contorno de foco é conferido a olho nesta foto.
+                Photo(palette, "foco-no-botao");
+            }
         }
 
         Note($"ordem do Tab: {string.Join(" → ", visited.Select(v => v.Length == 0 ? "(sem nome)" : v))}");
         True(!visited.Contains(""), "todo controle alcançado pelo Tab tem identificação");
+        Equal("", string.Join(", ", unnamed), "controles sem nome para o leitor de tela");
         foreach (var id in new[] { "Busca", "FiltroDestino", "AcaoPrincipal", "Preferencia", "NovaReceita" })
         {
             True(visited.Contains(id), $"{id} é alcançado pelo Tab");
@@ -403,6 +416,11 @@ internal sealed partial class InterfaceRun : IDisposable
             body();
             passed++;
             Console.WriteLine($"ok      {name} ({watch.ElapsedMilliseconds} ms)");
+        }
+        catch (SkippedException ex)
+        {
+            skipped++;
+            Console.WriteLine($"pulado  {name}: {ex.Message}");
         }
         catch (Exception ex) when (ex is CheckFailedException or FocusLostException or ElementNotAvailableException
             or ElementNotEnabledException or InvalidOperationException or TimeoutException or COMException or IOException or Win32Exception)

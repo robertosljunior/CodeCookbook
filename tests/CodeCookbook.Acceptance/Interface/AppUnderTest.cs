@@ -10,6 +10,9 @@ namespace CodeCookbook.Acceptance.Interface;
 
 internal sealed class CheckFailedException(string message) : Exception(message);
 
+/// <summary>Falta uma condição deste computador. O passo não conta como aprovado nem como falha.</summary>
+internal sealed class SkippedException(string message) : Exception(message);
+
 /// <summary>
 /// Cópia do aplicativo em uma pasta temporária, com nome acentuado e espaços. O processo encerrado ao
 /// final é sempre o que esta classe iniciou, pelo identificador guardado na abertura.
@@ -257,17 +260,20 @@ internal sealed class Ui(AutomationElement root)
 
     public void WaitFocus(string id, int timeout = 2000) => Until.True(() => Focuses(id), timeout, $"{id} receber o foco (está em {FocusedId})");
 
-    public static string FocusedId
+    public static string FocusedId => Focused.Id;
+
+    /// <summary>Identificador e nome do controle em foco. O nome é o que um leitor de tela fala.</summary>
+    public static (string Id, string Name) Focused
     {
         get
         {
             try
             {
-                return AutomationElement.FocusedElement?.Current.AutomationId ?? "";
+                return AutomationElement.FocusedElement?.Current is { } current ? (current.AutomationId, current.Name) : ("", "");
             }
             catch (ElementNotAvailableException)
             {
-                return "";
+                return ("", "");
             }
         }
     }

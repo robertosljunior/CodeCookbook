@@ -111,7 +111,7 @@ internal static class Gallery
         userData.SetFavorite("delta.merge", true);
         userData.RecordCopy("spark.version");
         userData.RecordCopy("agg.top");
-        model.Notice = new("recent.json está ilegível e foi ignorado. O arquivo original continua em data.");
+        model.Notice = new("recent.json está ilegível e foi ignorado. O arquivo original continua na pasta data.");
         model.Refresh(keepSelection: false);
         Save(window, output, $"17-favoritos-e-recentes-{suffix}");
         window.Close();

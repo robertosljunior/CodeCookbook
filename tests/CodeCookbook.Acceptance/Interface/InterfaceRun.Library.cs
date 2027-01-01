@@ -121,8 +121,7 @@ internal sealed partial class InterfaceRun
         var screens = Monitors.All();
         if (screens.Count < 2)
         {
-            Note("só há um monitor; cenário não executado");
-            return;
+            throw new SkippedException("só há um monitor");
         }
 
         foreach (var screen in screens)
@@ -145,32 +144,47 @@ internal sealed partial class InterfaceRun
 
     private void OpeningTimes()
     {
+        const double Goal = 150;
+        var visible = new List<double>();
+        var search = palette.Get("Busca");
         for (var i = 0; i < 24; i++)
         {
             notebook.Use();
             var watch = Stopwatch.StartNew();
             keyboard.Press(hotkey);
-            while (!(Win32.GetForegroundWindow() == palette.Handle && palette.IsOnScreen))
-            {
-                if (watch.ElapsedMilliseconds > 3000)
-                {
-                    throw new CheckFailedException("a paleta não abriu pelo atalho");
-                }
+            Wait(() => Win32.GetForegroundWindow() == palette.Handle && palette.IsOnScreen, "a paleta não abriu pelo atalho");
+            visible.Add(watch.Elapsed.TotalMilliseconds);
 
-                Thread.SpinWait(200);
-            }
-
-            var visible = watch.Elapsed.TotalMilliseconds;
-            palette.WaitFocus("Busca");
-            openings.Add(visible);
+            // Inclui o tempo da própria consulta de acessibilidade, então o valor real é um pouco menor.
+            Wait(() => search.Current.HasKeyboardFocus, "a busca não recebeu o foco");
+            openings.Add(watch.Elapsed.TotalMilliseconds);
             keyboard.Press(Keyboard.Escape);
             Until.True(() => !palette.IsOnScreen, 1500, "Esc ocultar");
+
+            void Wait(Func<bool> condition, string problem)
+            {
+                while (!condition())
+                {
+                    if (watch.ElapsedMilliseconds > 3000)
+                    {
+                        throw new CheckFailedException(problem);
+                    }
+
+                    Thread.SpinWait(200);
+                }
+            }
         }
 
-        openings.Sort();
-        Note($"{openings.Count} aberturas: mediana {At(0.5):F0} ms, p95 {At(0.95):F0} ms, pior {openings[^1]:F0} ms");
+        Note($"{openings.Count} aberturas até a janela aparecer: {Summary(visible)}");
+        Note($"até a busca em foco: {Summary(openings)}; alvo p95 de {Goal:F0} ms {(At(openings, 0.95) <= Goal ? "cumprido" : "NÃO cumprido")}");
 
-        double At(double quantile) => openings[(int)Math.Ceiling(quantile * openings.Count) - 1];
+        static string Summary(List<double> times)
+        {
+            times.Sort();
+            return $"mediana {At(times, 0.5):F0} ms, p95 {At(times, 0.95):F0} ms, pior {times[^1]:F0} ms";
+        }
+
+        static double At(List<double> times, double quantile) => times[(int)Math.Ceiling(quantile * times.Count) - 1];
     }
 
     private void NoNetwork()
@@ -191,10 +205,37 @@ internal sealed partial class InterfaceRun
         Note($"memória privada em repouso: {app.Process.PrivateMemorySize64 / 1048576.0:F0} MB; conjunto de trabalho: {app.Process.WorkingSet64 / 1048576.0:F0} MB");
     }
 
-    private void ExitFromTray()
+    private void TrayMenu()
     {
         notebook.Use();
-        app.Exit();
+        app.ChooseInTray("Abrir");
+        Until.True(() => palette.IsOnScreen, 2000, "Abrir mostrar a paleta");
+        Hide();
+
+        app.ChooseInTray("Preferências");
+        var preferences = app.Window("JanelaPreferencias");
+        Keyboard.BringToFront(preferences.Handle);
+        preferences.WaitFocus("Atalho");
+        keyboard.Press(Keyboard.Escape);
+        Until.True(() => app.FindWindow("JanelaPreferencias") is null, 1500, "as preferências fecharem");
+
+        // Sair não pode levar embora o que a pessoa ainda não salvou.
+        app.ChooseInTray("Nova receita");
+        var editor = app.Window("Editor");
+        Keyboard.BringToFront(editor.Handle);
+        editor.WaitFocus("Editor.Titulo");
+        Type("rascunho_da_bandeja");
+        app.ChooseInTray("Sair");
+        editor.Get("Editor.Pergunta.Voltar");
+        Photo(editor, "sair-com-rascunho");
+        editor.Press("Editor.Pergunta.Voltar");
+        Thread.Sleep(300);
+        True(app.ProcessId != 0, "Voltar mantém o aplicativo aberto");
+        Equal("rascunho_da_bandeja", editor.Text("Editor.Titulo"), "título preservado ao desistir de sair");
+
+        app.ChooseInTray("Sair");
+        editor.Press("Editor.Pergunta.Alternativa");
+        True(app.Process.WaitForExit(5000), "Descartar conclui a saída pedida");
         Equal(0, app.Process.ExitCode, "código de saída");
         True(TryRegister([.. hotkey]), "o atalho foi liberado");
         True(!AppUnderTest.IsAnotherInstanceRunning(), "a instância única foi liberada");
@@ -272,12 +313,13 @@ internal sealed partial class InterfaceRun
         palette.Press("AcaoAviso");
         var window = app.Window("JanelaPreferencias");
         Photo(window, "escolher-atalho");
-        Ui.Press(window.WaitName("Ctrl + Alt + Espaço"));
-        Until.True(() => window.Get("Atalho").Current.Name.Contains("Ctrl + Alt + Espaço", StringComparison.Ordinal), 1500, "a alternativa valer");
+        Ui.Press(window.WaitName("Ctrl + Alt + Insert"));
+        Until.True(() => window.Get("Atalho").Current.Name.Contains("Ctrl + Alt + Insert", StringComparison.Ordinal), 1500, "a alternativa valer");
+        window.Press("Opcao.Claro");
         Keyboard.BringToFront(window.Handle);
         keyboard.Press(Keyboard.Escape);
         Until.True(() => app.FindWindow("JanelaPreferencias") is null, 1500, "as preferências fecharem");
-        hotkey = DefaultHotkey;
+        hotkey = [Keyboard.Control, Keyboard.Alt, Keyboard.Insert];
         Open();
         True(!palette.Shows("Aviso"), "o aviso some depois da troca");
         Hide();
@@ -296,16 +338,22 @@ internal sealed partial class InterfaceRun
             File.Copy(file, target);
         }
 
+        // O passo anterior deixou um atalho e um tema que não são os de fábrica.
+        var settings = File.ReadAllText(Path.Combine(old, "data", "settings.json"));
+        True(settings.Contains("Ctrl+Alt+Insert", StringComparison.Ordinal) && settings.Contains("\"light\"", StringComparison.Ordinal), "atalho e tema gravados");
+
         app.Use(next);
         app.Start("--abrir");
         palette = app.Window("Paleta", 15_000);
         palette.WaitFocus("Busca");
+        Photo(palette, "atualizada");
         True(palette.Results[0].StartsWith(PersonalTitle, StringComparison.Ordinal), "favorito migrado");
         keyboard.Type("filial");
         WaitText("TituloReceita", PersonalTitle);
         Hide();
         Open();
         Hide();
+        Equal(settings, File.ReadAllText(Path.Combine(next, "data", "settings.json")), "preferências da versão nova");
         True(Directory.Exists(Path.Combine(old, "data")), "a pasta antiga continua disponível");
         app.Exit();
     }
