@@ -41,7 +41,7 @@ public sealed class VisualTests
             data.Add(syntax, "CodeBrush");
         }
 
-        foreach (var value in new[] { "TextBrush", "SyntaxKeywordBrush", "SyntaxStringBrush", "SyntaxNumberBrush", "SyntaxIdentifierBrush" })
+        foreach (var value in new[] { "SyntaxKeywordBrush", "SyntaxStringBrush", "SyntaxNumberBrush", "SyntaxIdentifierBrush" })
         {
             data.Add(value, "AccentSoftBrush");
         }

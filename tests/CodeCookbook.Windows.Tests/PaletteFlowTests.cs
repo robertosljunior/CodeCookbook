@@ -286,6 +286,21 @@ public sealed class PaletteFlowTests : IDisposable
     }
 
     [Fact]
+    public void Palavra_desconhecida_e_informada_e_a_lista_vazia_leva_ao_catalogo()
+    {
+        session.Search("fornecedores duplicados");
+        Assert.Equal(("Encontrar chaves duplicadas", "Parecidas"), (Palette.Selected!.Title, Palette.Results[0].Section));
+        Assert.Equal("Nenhuma receita menciona “fornecedores”. Estas combinam com o resto da busca.", Palette.ListNote);
+
+        session.Search("pivotar json duplicados");
+        Assert.StartsWith("Nenhuma receita menciona “pivotar” nem “json”.", Palette.ListNote, StringComparison.Ordinal);
+
+        session.Search("xyzabc");
+        Palette.Empty!.Actions[0].Command.Execute(null);
+        Assert.Equal(("", 12), (Palette.Query, Palette.Results.Count));
+    }
+
+    [Fact]
     public void Preferencia_troca_a_linguagem_sugerida_e_e_lembrada()
     {
         session.Search("ler tabela");

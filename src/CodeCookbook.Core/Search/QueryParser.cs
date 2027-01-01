@@ -47,8 +47,9 @@ public static class QueryParser
 
     private static readonly int LongestAlias = Aliases.Keys.Max(k => k.Count(c => c == ' ') + 1);
 
-    private static readonly FrozenSet<string> AliasWords =
-        Aliases.Keys.SelectMany(k => k.Split(' ')).Where(w => w.Length > 2).ToFrozenSet(StringComparer.Ordinal);
+    /// <summary>Nomes que a paleta espera a pessoa terminar de escrever.</summary>
+    private static readonly string[] FilterNames =
+        ["pyspark", "python", "pysql", "spark", "scala", "tsql", "fabric", "databricks", "notebook", "warehouse", "endpoint"];
 
     public static ParsedQuery Parse(string? raw)
     {
@@ -124,7 +125,7 @@ public static class QueryParser
         var folded = SearchText.Fold(last);
         return folded.Length >= 2
             && query.Raw.EndsWith(last, StringComparison.Ordinal)
-            && AliasWords.Any(w => w.Length > folded.Length && w.StartsWith(folded, StringComparison.Ordinal))
+            && FilterNames.Any(w => w.Length > folded.Length && w.StartsWith(folded, StringComparison.Ordinal))
                 ? last
                 : null;
     }

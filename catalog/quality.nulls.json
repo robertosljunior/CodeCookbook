@@ -13,7 +13,12 @@
     "valores nulos",
     "valores ausentes",
     "colunas vazias",
-    "missing values"
+    "missing values",
+    "campos em branco",
+    "preenchimento das colunas",
+    "check nulls",
+    "dados faltantes",
+    "missing data"
   ],
   "tags": [
     "qualidade",

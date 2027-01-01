@@ -13,11 +13,21 @@
     "abrir tabela",
     "consultar tabela",
     "read table",
-    "load table"
+    "load table",
+    "ler tabela delta",
+    "ver dados",
+    "visualizar tabela",
+    "primeiras linhas",
+    "amostra da tabela",
+    "select top",
+    "preview table",
+    "show data"
   ],
   "tags": [
     "leitura",
-    "dataframe"
+    "dataframe",
+    "lakehouse",
+    "amostra"
   ],
   "effect": "read",
   "parameters": [

@@ -519,6 +519,14 @@ public sealed class PaletteViewModel : ObservableObject
         query = recipe.Title;
         Notify(nameof(Query));
         Refresh(keepSelection: false);
+        if (Results.FirstOrDefault(r => r.Recipe.Id == recipe.Id) is null)
+        {
+            // Um título como "Notebook Databricks" é feito só de filtros. Entre aspas ele volta a ser texto.
+            query = $"\"{recipe.Title.Replace('"', ' ')}\"";
+            Notify(nameof(Query));
+            Refresh(keepSelection: false);
+        }
+
         if (Results.FirstOrDefault(r => r.Recipe.Id == recipe.Id) is { } item)
         {
             Selected = item;
@@ -775,10 +783,15 @@ public sealed class PaletteViewModel : ObservableObject
             }
         }
 
+        var browse = new EmptyAction(BrowseLabel, new(() =>
+        {
+            SetQueryAfterRemoval("");
+            BrowseCatalog.Execute(null);
+        }));
         return new(
             $"Nada encontrado para “{text}”",
-            "O catálogo ainda não cobre essa tarefa. Tente outra palavra, em português ou inglês, ou guarde a sua solução.",
-            HasRestrictions ? [create, clear] : [create]);
+            "Tente outra palavra, em português ou inglês. Se a tarefa ainda não existe aqui, guarde a sua solução.",
+            HasRestrictions ? [create, clear] : [browse, create]);
     }
 
     /// <summary>Troca só o destino. Os termos e os demais filtros continuam.</summary>
@@ -810,9 +823,14 @@ public sealed class PaletteViewModel : ObservableObject
             return $"Continue digitando “{pending}” para filtrar.";
         }
 
-        return response.UnmatchedTerms.Count > 0
-            ? $"Sem resultado para {string.Join(", ", response.UnmatchedTerms.Select(t => $"“{t}”"))}. Estas são as mais próximas."
-            : null;
+        // As palavras escondidas por um filtro levam à lista vazia, então aqui só restam as desconhecidas.
+        var unknown = response.UnmatchedTerms.Take(3).Select(t => $"“{t}”").ToList();
+        return unknown.Count switch
+        {
+            0 => null,
+            1 => $"Nenhuma receita menciona {unknown[0]}. Estas combinam com o resto da busca.",
+            _ => $"Nenhuma receita menciona {string.Join(", ", unknown.SkipLast(1))} nem {unknown[^1]}. Estas combinam com o resto da busca.",
+        };
     }
 
     // ---------------------------------------------------------------- seleção e cópia

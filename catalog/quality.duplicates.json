@@ -12,7 +12,14 @@
     "duplicidade",
     "quais pedidos aparecem duas vezes",
     "group by having",
-    "duplicate keys"
+    "duplicate keys",
+    "linhas repetidas",
+    "mais de uma vez",
+    "chave única",
+    "validar chave primária",
+    "check uniqueness",
+    "find duplicates",
+    "contar duplicados"
   ],
   "tags": [
     "qualidade",

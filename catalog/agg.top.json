@@ -14,7 +14,13 @@
     "valores mais comuns",
     "mais repetidos",
     "most frequent",
-    "top values"
+    "top values",
+    "que mais aparecem",
+    "frequência de valores",
+    "contar por valor",
+    "value_counts",
+    "most common",
+    "contagem por categoria"
   ],
   "tags": [
     "frequência",

@@ -13,7 +13,10 @@
     "contagem diária",
     "quantidade por dia",
     "registros por data",
-    "rows per day"
+    "rows per day",
+    "quantos por dia",
+    "evolução diária",
+    "count per day"
   ],
   "tags": [
     "data",

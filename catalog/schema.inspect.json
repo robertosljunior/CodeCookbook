@@ -12,7 +12,13 @@
     "estrutura tabela",
     "colunas da tabela",
     "describe table",
-    "data types"
+    "data types",
+    "listar colunas",
+    "nomes das colunas",
+    "campos da tabela",
+    "dicionário de dados",
+    "list columns",
+    "column names"
   ],
   "tags": [
     "metadados",

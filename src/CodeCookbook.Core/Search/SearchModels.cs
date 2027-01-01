@@ -79,8 +79,11 @@ public enum MatchBand
     /// <summary>Algum termo ainda incompleto.</summary>
     Prefix,
 
-    /// <summary>Algum termo apenas em tags, categoria, campos ou resumo.</summary>
-    Details,
+    /// <summary>Algum termo apenas em marcador ou categoria.</summary>
+    Tag,
+
+    /// <summary>Algum termo apenas no resumo ou no nome de um campo.</summary>
+    Summary,
 
     /// <summary>Algum termo apenas no corpo do código.</summary>
     Code,

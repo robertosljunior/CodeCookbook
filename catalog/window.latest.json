@@ -18,7 +18,12 @@
     "remover duplicadas",
     "registro mais recente",
     "remove duplicates",
-    "dropDuplicates"
+    "dropDuplicates",
+    "uma linha por chave",
+    "última linha por grupo",
+    "keep latest",
+    "last record per key",
+    "most recent"
   ],
   "tags": [
     "janela",

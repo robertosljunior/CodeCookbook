@@ -23,14 +23,33 @@ public static class SearchText
     /// Palavras de pedido, comuns a qualquer tarefa. Ajudam quando aparecem e não atrapalham quando faltam.
     /// </summary>
     private static readonly FrozenSet<string> Generic = Set(
-        "como qual quais quanto quantos quantas onde quando cada todo todos toda todas mais muito sem nao fazer faco faz " +
+        "como qual quais quanto quantos quantas onde quando cada todo todos toda todas muito fazer faco faz " +
         "quero preciso posso consigo ver veja mostrar mostra exibir listar lista achar encontrar encontra localizar " +
-        "localiza pegar pega obter buscar busca procurar descobrir identificar saber usar codigo exemplo receita script " +
-        "dados registro registros linha linhas valor valores " +
-        "how what which who where when do does can want need find get show list see give all every more most not code " +
-        "example recipe data row rows record records value values using");
+        "localiza pegar pega obter buscar busca procurar descobrir identificar saber usar usando rodar rodando estou esta estao tenho " +
+        "tem temos ter foi foram ser ja so apenas codigo exemplo receita script dados registro registros linha linhas valor valores " +
+        "how what which who where when do does can want need find get show list see give have has there all every more " +
+        "code example recipe data row rows record records value values using");
+
+    /// <summary>
+    /// Terminações que não mudam o assunto, da mais longa para a mais curta. O tamanho mínimo do que sobra
+    /// impede que "pedido" vire "ped" e que "string" vire "str".
+    /// </summary>
+    private static readonly (string Ending, string Replacement, int MinRoot)[] Endings =
+    [
+        ("amento", "", 4), ("imento", "", 4),
+        ("encia", "ent", 3), ("ation", "at", 3), ("idade", "", 5), ("mente", "", 5),
+        ("acao", "", 3), ("icao", "", 5), ("ando", "", 3), ("endo", "", 3), ("indo", "", 3), ("ency", "ent", 3),
+        ("cao", "", 5), ("ado", "", 4), ("ada", "", 4), ("ido", "", 4), ("ida", "", 4), ("ing", "", 4),
+        ("ar", "", 3), ("er", "", 4), ("ir", "", 3), ("ed", "", 4), ("ou", "", 3),
+    ];
+
+    /// <summary>Um apelido que começa assim é um exemplo de pergunta, como "quem alterou a tabela".</summary>
+    private static readonly FrozenSet<string> Interrogatives = Set(
+        "como qual quais quem onde quando quanto quanta quantos quantas porque what which who where when how why");
 
     public static bool IsConnective(string token) => Connectives.Contains(token);
+
+    public static bool IsInterrogative(string token) => Interrogatives.Contains(token);
 
     public static bool IsGeneric(string token) => Generic.Contains(token);
 
@@ -39,7 +58,7 @@ public static class SearchText
     {
         ArgumentNullException.ThrowIfNull(text);
 
-        var composed = text.IsNormalized(NormalizationForm.FormC) ? text : text.Normalize(NormalizationForm.FormC);
+        var composed = Compose(text);
         return string.Create(composed.Length, composed, static (span, source) =>
         {
             for (var i = 0; i < source.Length; i++)
@@ -47,6 +66,27 @@ public static class SearchText
                 span[i] = FoldChar(source[i]);
             }
         });
+    }
+
+    /// <summary>
+    /// Forma composta, em que "é" ocupa um caractere. Metade de um emoji, que pode sobrar de um texto
+    /// cortado, vira o símbolo de caractere inválido, porque a normalização do .NET não aceita.
+    /// </summary>
+    private static string Compose(string text)
+    {
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+            {
+                i++;
+            }
+            else if (char.IsSurrogate(text[i]))
+            {
+                text = string.Concat(text.AsSpan(0, i), "\uFFFD", text.AsSpan(i + 1));
+            }
+        }
+
+        return text.IsNormalized(NormalizationForm.FormC) ? text : text.Normalize(NormalizationForm.FormC);
     }
 
     /// <summary>Somente letras e algarismos. Faz <c>row_number</c>, <c>row number</c> e <c>rowNumber</c> coincidirem.</summary>
@@ -73,7 +113,7 @@ public static class SearchText
         ArgumentNullException.ThrowIfNull(text);
 
         var folded = Fold(text);
-        var source = folded.Length == text.Length ? text : text.Normalize(NormalizationForm.FormC);
+        var source = folded.Length == text.Length ? text : Compose(text);
         var tokens = new List<TextToken>();
         var start = -1;
         for (var i = 0; i <= source.Length; i++)
@@ -139,8 +179,8 @@ public static class SearchText
     }
 
     /// <summary>
-    /// Radical leve para português e inglês. Aproxima plural e gênero, como <c>duplicados</c> e
-    /// <c>duplicada</c>, sem dicionário e sem tentar reconhecer conjugações.
+    /// Radical leve para português e inglês, sem dicionário. Aproxima plural, gênero e as formas mais comuns
+    /// da mesma família, como <c>duplicados</c>, <c>duplicar</c>, <c>duplicando</c> e <c>duplicação</c>.
     /// </summary>
     public static string Stem(string token)
     {
@@ -162,6 +202,15 @@ public static class SearchText
             _ when token.EndsWith('s') => token[..^1],
             _ => token,
         };
+
+        foreach (var (ending, replacement, minRoot) in Endings)
+        {
+            if (stem.Length - ending.Length >= minRoot && stem.EndsWith(ending, StringComparison.Ordinal))
+            {
+                stem = stem[..^ending.Length] + replacement;
+                break;
+            }
+        }
 
         return stem.Length >= 4 && stem[^1] is 'a' or 'e' or 'o' && !stem.EndsWith("ao", StringComparison.Ordinal)
             ? stem[..^1]

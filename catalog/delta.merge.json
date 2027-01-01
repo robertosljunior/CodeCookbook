@@ -12,7 +12,12 @@
     "atualizar e inserir",
     "carga incremental",
     "merge into",
-    "incremental load"
+    "incremental load",
+    "inserir ou atualizar",
+    "atualizar existentes e inserir novos",
+    "mesclar tabelas",
+    "atualizar tabela",
+    "insert or update"
   ],
   "tags": [
     "delta",

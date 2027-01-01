@@ -12,7 +12,13 @@
     "time travel history",
     "última alteração da tabela",
     "quem alterou a tabela",
-    "delta history"
+    "delta history",
+    "última atualização da tabela",
+    "versões anteriores",
+    "log de operações",
+    "table history",
+    "last modified",
+    "quando a tabela foi atualizada"
   ],
   "tags": [
     "delta",

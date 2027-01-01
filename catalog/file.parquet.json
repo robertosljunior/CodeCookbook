@@ -12,7 +12,9 @@
     "spark.read.parquet",
     "abrir parquet",
     "pasta parquet",
-    "read parquet"
+    "read parquet",
+    "carregar arquivos",
+    "read files"
   ],
   "tags": [
     "leitura",

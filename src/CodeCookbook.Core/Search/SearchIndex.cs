@@ -14,8 +14,17 @@ public sealed class SearchIndex
     private const int MinFuzzyLength = 5;
     private const int MaxIndexedCode = 50_000;
 
-    /// <summary>Abaixo disso um resultado parcial atrapalha mais do que ajuda.</summary>
+    /// <summary>Parte da consulta que um resultado parcial precisa atender. Abaixo disso ele atrapalha.</summary>
+    private const double MinCoverage = 0.35;
+
+    /// <summary>Nota mínima de um resultado parcial. Uma palavra perdida no resumo ou no código não basta.</summary>
     private const double MinPartialScore = 0.25;
+
+    /// <summary>
+    /// Palavra que nenhuma receita conhece, como "fornecedor", pesa tanto quanto uma que todas têm. Ela não
+    /// ajuda a escolher, então também não pode esconder a resposta às outras.
+    /// </summary>
+    private static readonly double UnknownWeight = Math.Log(2);
 
     private static readonly string[] SuggestedIds = ["table.read", "quality.duplicates", "spark.version"];
 
@@ -29,10 +38,17 @@ public sealed class SearchIndex
     private readonly Posting[][] postings;
     private readonly Dictionary<string, List<int>> tokensByStem;
 
+    /// <summary>Palavras dos sinônimos que não estão em nenhuma receita, para corrigir a digitação delas.</summary>
+    private readonly string[] otherWords;
+
+    /// <summary>Posições dos apelidos em forma de pergunta.</summary>
+    private readonly int[] questions;
+
     private enum Field : byte
     {
         Phrase,
-        Details,
+        Tag,
+        Summary,
         Code,
     }
 
@@ -41,9 +57,11 @@ public sealed class SearchIndex
         Title,
         TitleSynonym,
         TitlePrefix,
-        Details,
+        Tag,
+        Summary,
         Code,
         Typo,
+        TypoSynonym,
         None,
     }
 
@@ -53,7 +71,7 @@ public sealed class SearchIndex
     /// <summary>As frases de uma receita são contíguas: primeiro o título, depois os aliases.</summary>
     private sealed record Entry(Recipe Recipe, int Position, int TitlePhrase, int EndPhrase, string FoldedDetails, string[] FoldedCode);
 
-    private sealed record PhraseInfo(string Text, string Folded, int TokenCount);
+    private sealed record PhraseInfo(string Text, string Folded, int TokenCount, int QuestionTokens);
 
     private sealed record Term(string Text, string Stem, bool IsWeak, bool IsLast);
 
@@ -70,6 +88,8 @@ public sealed class SearchIndex
         this.postings = postings;
         this.tokensByStem = tokensByStem;
         entryById = entries.ToDictionary(e => e.Recipe.Id, e => e.Position, StringComparer.Ordinal);
+        questions = [.. Enumerable.Range(0, phrases.Length).Where(i => phrases[i].QuestionTokens > 0)];
+        otherWords = [.. Synonyms.Words.Where(w => w.Length >= MinFuzzyLength - 1 && Array.BinarySearch(vocabulary, w, StringComparer.Ordinal) < 0)];
     }
 
     public int Count => entries.Length;
@@ -120,9 +140,10 @@ public sealed class SearchIndex
             foreach (var text in recipe.Aliases.Prepend(recipe.Title))
             {
                 var folded = SearchText.Fold(text);
-                var count = SearchText.Segments(text).Count(t => !SearchText.IsConnective(t.Text));
+                var words = SearchText.Segments(text).Where(t => !SearchText.IsConnective(t.Text)).ToList();
+                var isQuestion = phrases.Count > titlePhrase && words.Count > 0 && SearchText.IsInterrogative(words[0].Text);
                 AddText(text, new(id, Field.Phrase, phrases.Count));
-                phrases.Add(new(text, folded, Math.Max(count, 1)));
+                phrases.Add(new(text, folded, Math.Max(words.Count, 1), isQuestion ? words.Count(w => !SearchText.IsGeneric(w.Text)) : 0));
 
                 var compact = SearchText.Compact(text);
                 if (!exact.TryGetValue(compact, out var owners))
@@ -136,11 +157,10 @@ public sealed class SearchIndex
                 }
             }
 
-            var details = string.Join('\n', recipe.Tags
-                .Append(recipe.Category)
-                .Append(recipe.Summary)
-                .Concat(recipe.Parameters.Select(p => p.Label)));
-            AddText(details, new(id, Field.Details, 0));
+            var tags = string.Join('\n', recipe.Tags.Append(recipe.Category));
+            var summary = string.Join('\n', recipe.Parameters.Select(p => p.Label).Prepend(recipe.Summary));
+            AddText(tags, new(id, Field.Tag, 0));
+            AddText(summary, new(id, Field.Summary, 0));
 
             var code = new string[recipe.Variants.Count];
             for (var v = 0; v < recipe.Variants.Count; v++)
@@ -149,7 +169,7 @@ public sealed class SearchIndex
                 AddText(code[v], new(id, Field.Code, v));
             }
 
-            entries.Add(new(recipe, id, titlePhrase, phrases.Count, SearchText.Fold(details), [.. code.Select(SearchText.Fold)]));
+            entries.Add(new(recipe, id, titlePhrase, phrases.Count, SearchText.Fold($"{tags}\n{summary}"), [.. code.Select(SearchText.Fold)]));
         }
 
         var vocabulary = tokens.Keys.ToArray();
@@ -175,16 +195,40 @@ public sealed class SearchIndex
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var query = QueryParser.Parse(request.Text);
-        var response = Run(query, request);
-        if (response.Hits.Count == 0 && response.Conflict is null && QueryParser.PendingFilterWord(query) is { } pending)
+        var query = Interpret(request.Text);
+        var pending = QueryParser.PendingFilterWord(query);
+        if (pending is not null && !IsStartOfKnownWord(pending))
         {
-            var shorter = query with { Text = query.Text[..^pending.Length].TrimEnd() };
-            var retry = Run(shorter, request with { BrowseAll = true });
-            return retry with { Query = query, PendingFilter = pending };
+            return WithoutPending(pending);
         }
 
-        return response;
+        var response = Run(query, request);
+        return pending is not null && response.Hits.Count == 0 && response.Conflict is null ? WithoutPending(pending) : response;
+
+        SearchResponse WithoutPending(string word)
+        {
+            var shorter = query with { Text = query.Text[..^word.Length].TrimEnd() };
+            return Run(shorter, request with { BrowseAll = true }) with { Query = query, PendingFilter = word };
+        }
+    }
+
+    /// <summary>
+    /// Quem digita inteiro o título "Listar arquivos no Databricks" quer essa receita. Nesse caso o nome da
+    /// plataforma faz parte do título e não vira filtro.
+    /// </summary>
+    private ParsedQuery Interpret(string text)
+    {
+        var query = QueryParser.Parse(text);
+        return query.Filters.Count > 0 && query.Text.Length > 0 && query.Literals.Count == 0 && exactPhrases.ContainsKey(SearchText.Compact(text))
+            ? query with { Text = text.Trim(), Filters = [] }
+            : query;
+    }
+
+    private bool IsStartOfKnownWord(string word)
+    {
+        var folded = SearchText.Fold(word);
+        return FindCandidates(new(folded, SearchText.Stem(folded), IsWeak: false, IsLast: true))
+            .Exists(c => c.Match is not (TermMatch.Typo or TermMatch.TypoSynonym));
     }
 
     /// <summary>Quantas tarefas cada opção de uma categoria traria, mantendo as demais restrições.</summary>
@@ -196,7 +240,7 @@ public sealed class SearchIndex
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var query = QueryParser.Parse(request.Text);
+        var query = Interpret(request.Text);
         var unfiltered = query with { Filters = [] };
         var open = request with { Filters = SearchFilters.None, BrowseAll = true };
         var total = Run(unfiltered, open).Hits.Count;
@@ -335,21 +379,53 @@ public sealed class SearchIndex
         }
 
         var terms = BuildTerms(query);
-        var highlights = new Dictionary<string, int>(StringComparer.Ordinal);
-        var board = new Scoreboard(entries.Length, phrases.Length, terms.Count);
-        for (var t = 0; t < terms.Count; t++)
+        if (terms.Count == 0 && query.Literals.Count == 0)
         {
-            foreach (var candidate in FindCandidates(terms[t]))
-            {
-                Accumulate(board, t, candidate, allowed);
-                var token = vocabulary[candidate.Token];
-                highlights[token] = Math.Max(highlights.GetValueOrDefault(token), candidate.HighlightLength);
-            }
+            // Só símbolos, como "@@@". Não há o que procurar.
+            return response;
         }
 
+        var candidates = terms.ConvertAll(FindCandidates);
+        var board = Fill(terms, candidates, allowed, wholeQuestions: true);
+        var results = Rank(query, context, allowed, terms, board);
+        if (results.Count == 0 && board.HasSilencedQuestion)
+        {
+            // Último recurso: a palavra solta de uma pergunta de exemplo, desde que não falte nenhuma outra.
+            board = Fill(terms, candidates, allowed, wholeQuestions: false);
+            results = Rank(query, context, allowed, terms, board);
+            results.RemoveAll(h => h.Band == MatchBand.Partial);
+        }
+
+        // Uma resposta com todos os termos dispensa as que só têm alguns. E, quando os filtros escondem justamente
+        // a receita de um termo, como "merge" no endpoint SQL, mostrar o resto enganaria.
+        if (board.HasHiddenTerm || results.Exists(h => h.Band != MatchBand.Partial))
+        {
+            results.RemoveAll(h => h.Band == MatchBand.Partial);
+        }
+        else if (results.Count > 0)
+        {
+            var floor = results.Max(h => h.Score) * 0.5;
+            results.RemoveAll(h => h.Score < floor);
+        }
+
+        // "excluir" aparece no resumo do MERGE, que justamente não exclui nada. Isso sugere, mas não afirma.
+        var isApproximate = results.Count > 0 && results.TrueForAll(h => h.Band is MatchBand.Summary or MatchBand.Code or MatchBand.Partial);
+
+        results.Sort(context.Compare);
+        return response with
+        {
+            Hits = isApproximate ? [.. results.Select(h => h with { Section = HitSection.Approximate })] : results,
+            MatchedTokens = Highlights(candidates),
+            UnmatchedTerms = isApproximate || results.Count == 0
+                ? [.. terms.Where((term, t) => !term.IsWeak && !board.AnyMatch(t)).Select(term => term.Text)]
+                : [],
+        };
+    }
+
+    private List<SearchHit> Rank(ParsedQuery query, Context context, uint[] allowed, List<Term> terms, Scoreboard board)
+    {
         var compact = query.Literals.Count == 0 ? SearchText.Compact(query.Text) : "";
         var exact = exactPhrases.GetValueOrDefault(compact) ?? [];
-        var idf = InverseFrequency(board, terms, allowed);
         var results = new List<SearchHit>();
         for (var e = 0; e < entries.Length; e++)
         {
@@ -367,12 +443,12 @@ public sealed class SearchIndex
 
             var (band, score, phrase) = exact.Contains(e)
                 ? (MatchBand.Exact, 1.0, BestPhrase(board, entry))
-                : Score(board, entry, terms, idf);
+                : Score(board, entry, terms);
             if (terms.Count == 0)
             {
                 (band, score) = (literalBand.Value, 1.0);
             }
-            else if (band == MatchBand.None || (band == MatchBand.Partial && score < MinPartialScore))
+            else if (band == MatchBand.None)
             {
                 continue;
             }
@@ -385,27 +461,19 @@ public sealed class SearchIndex
             results.Add(new(entry.Recipe, choice.Variant, choice.Target, HitSection.Results, band, score, AliasWorthShowing(board, entry, phrase)));
         }
 
-        // Uma resposta com todos os termos dispensa as que só têm alguns.
-        var isApproximate = results.Count > 0 && results.TrueForAll(h => h.Band == MatchBand.Partial);
-        if (!isApproximate)
+        return results;
+    }
+
+    private Dictionary<string, int> Highlights(List<List<Candidate>> candidates)
+    {
+        var highlights = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var candidate in candidates.SelectMany(c => c))
         {
-            results.RemoveAll(h => h.Band == MatchBand.Partial);
-        }
-        else
-        {
-            var floor = results.Max(h => h.Score) * 0.5;
-            results.RemoveAll(h => h.Score < floor);
+            var token = vocabulary[candidate.Token];
+            highlights[token] = Math.Max(highlights.GetValueOrDefault(token), candidate.HighlightLength);
         }
 
-        results.Sort(context.Compare);
-        return response with
-        {
-            Hits = isApproximate ? [.. results.Select(h => h with { Section = HitSection.Approximate })] : results,
-            MatchedTokens = highlights,
-            UnmatchedTerms = isApproximate || results.Count == 0
-                ? [.. terms.Where((term, t) => !term.IsWeak && !board.AnyMatch(t)).Select(term => term.Text)]
-                : [],
-        };
+        return highlights;
     }
 
     private static List<Term> BuildTerms(ParsedQuery query)
@@ -474,6 +542,7 @@ public sealed class SearchIndex
 
         if (term.IsLast || term.Text.Length >= 3)
         {
+            var isWord = Synonyms.Contains(term.Text);
             for (var i = position >= 0 ? position : ~position; i < vocabulary.Length; i++)
             {
                 if (!vocabulary[i].StartsWith(term.Text, StringComparison.Ordinal))
@@ -481,18 +550,37 @@ public sealed class SearchIndex
                     break;
                 }
 
-                Add(i, TermMatch.TitlePrefix, 0.55 + (0.35 * term.Text.Length / vocabulary[i].Length), term.Text.Length);
+                // "mes" é uma palavra completa. Pode ser o começo de "mesclar", mas é menos provável.
+                Add(i, TermMatch.TitlePrefix, (0.55 + (0.35 * term.Text.Length / vocabulary[i].Length)) * (isWord ? 0.5 : 1), term.Text.Length);
+            }
+        }
+
+        // "mescl" já aponta para merge enquanto a pessoa termina de escrever "mesclar".
+        if (found.Count == 0 && term.IsLast && term.Text.Length >= 3)
+        {
+            foreach (var word in otherWords.Where(w => w.StartsWith(term.Text, StringComparison.Ordinal)))
+            {
+                AddFamily(SearchText.Stem(word), TermMatch.TitleSynonym, 0.5);
             }
         }
 
         if (found.Count == 0 && term.Text.Length >= MinFuzzyLength)
         {
-            for (var i = 0; i < vocabulary.Length; i++)
+            var corrected = vocabulary.Concat(otherWords)
+                .Where(w => w.Length >= MinFuzzyLength - 1 && SearchText.IsOneEditApart(term.Text, w))
+                .ToList();
+            foreach (var word in corrected)
             {
-                if (vocabulary[i].Length >= MinFuzzyLength - 1 && SearchText.IsOneEditApart(term.Text, vocabulary[i]))
+                if (Array.BinarySearch(vocabulary, word, StringComparer.Ordinal) is >= 0 and var token)
                 {
-                    Add(i, TermMatch.Typo, 0.7, vocabulary[i].Length);
+                    Add(token, TermMatch.Typo, 0.7, word.Length);
                 }
+            }
+
+            // Um sinônimo já é uma aproximação, então exige ao menos a mesma inicial: "funcao" não vira "juncao".
+            foreach (var word in corrected.Where(w => w[0] == term.Text[0]))
+            {
+                AddFamily(SearchText.Stem(word), TermMatch.TypoSynonym, 0.6);
             }
 
             // Quem ainda está digitando pode ter errado no começo da palavra.
@@ -503,6 +591,17 @@ public sealed class SearchIndex
         }
 
         return found;
+
+        void AddFamily(string stem, TermMatch match, double quality)
+        {
+            foreach (var relative in Synonyms.Of(stem).Prepend(stem))
+            {
+                foreach (var token in tokensByStem.GetValueOrDefault(relative) ?? [])
+                {
+                    Add(token, match, quality, vocabulary[token].Length);
+                }
+            }
+        }
     }
 
     private void AddMistypedPrefixes(string text, Action<int, TermMatch, double, int> add)
@@ -516,52 +615,111 @@ public sealed class SearchIndex
         }
     }
 
-    private void Accumulate(Scoreboard board, int term, Candidate candidate, uint[] allowed)
+    /// <summary>
+    /// Distribui as correspondências pelas receitas. O peso de cada termo sai do índice inteiro, sem olhar os
+    /// filtros, então escolher um destino não muda a importância das palavras.
+    /// </summary>
+    private Scoreboard Fill(List<Term> terms, List<List<Candidate>> candidates, uint[] allowed, bool wholeQuestions)
     {
-        foreach (var posting in postings[candidate.Token])
+        var board = new Scoreboard(entries.Length, phrases.Length, terms.Count);
+        for (var t = 0; t < terms.Count; t++)
         {
-            if (allowed[posting.Entry] == 0)
+            foreach (var candidate in candidates[t])
             {
-                continue;
+                foreach (var posting in postings[candidate.Token])
+                {
+                    if (posting.Field == Field.Phrase)
+                    {
+                        board.PhraseTerms[posting.Index] |= 1u << t;
+                    }
+                }
+            }
+        }
+
+        if (wholeQuestions)
+        {
+            SilencePartialQuestions(terms, board);
+        }
+
+        var lastSeen = new int[entries.Length];
+        for (var t = 0; t < terms.Count; t++)
+        {
+            var owners = 0;
+            foreach (var candidate in candidates[t])
+            {
+                foreach (var posting in postings[candidate.Token])
+                {
+                    if (Evidence(board, candidate, posting) is not var (match, quality))
+                    {
+                        continue;
+                    }
+
+                    if (lastSeen[posting.Entry] != t + 1)
+                    {
+                        lastSeen[posting.Entry] = t + 1;
+                        owners++;
+                    }
+
+                    // O corpo só conta quando a variante que o contém passou pelos filtros.
+                    var variants = allowed[posting.Entry];
+                    if (variants != 0 && (posting.Field != Field.Code || (variants & (1u << posting.Index)) != 0))
+                    {
+                        board.Record(posting.Entry, t, match, quality);
+                    }
+                }
             }
 
-            switch (posting.Field)
-            {
-                case Field.Phrase:
-                    board.Record(posting.Entry, term, candidate.Match, candidate.Quality);
-                    board.PhraseTerms[posting.Index] |= 1u << term;
-                    break;
-                case Field.Details when candidate.Match != TermMatch.TitlePrefix || vocabulary[candidate.Token].Length > 2:
-                    board.Record(posting.Entry, term, Weaker(candidate.Match, TermMatch.Details), candidate.Quality * 0.5);
-                    break;
+            // Termos raros pesam mais. "tabela" aparece em quase tudo e decide pouco.
+            board.Weights[t] = owners == 0 ? UnknownWeight : Math.Log(1 + ((double)entries.Length / owners));
+            board.HasHiddenTerm |= owners > 0 && !terms[t].IsWeak && !board.AnyMatch(t);
+        }
 
-                // O corpo só conta quando a variante que o contém passou pelos filtros.
-                case Field.Code when (allowed[posting.Entry] & (1u << posting.Index)) != 0 && candidate.Match != TermMatch.TitleSynonym:
-                    board.Record(posting.Entry, term, Weaker(candidate.Match, TermMatch.Code), candidate.Quality * 0.3);
-                    break;
+        return board;
+    }
+
+    /// <summary>
+    /// "quais pedidos aparecem duas vezes" responde a quem repete a pergunta. Uma palavra solta dela, como
+    /// "pedidos", não diz nada sobre duplicidade.
+    /// </summary>
+    private void SilencePartialQuestions(List<Term> terms, Scoreboard board)
+    {
+        var significant = 0u;
+        for (var t = 0; t < terms.Count; t++)
+        {
+            significant |= terms[t].IsWeak ? 0 : 1u << t;
+        }
+
+        foreach (var i in questions)
+        {
+            var mask = board.PhraseTerms[i];
+            if (mask != 0 && BitOperations.PopCount(mask & significant) * 2 < phrases[i].QuestionTokens)
+            {
+                board.PhraseTerms[i] = 0;
+                board.HasSilencedQuestion = true;
             }
         }
     }
+
+    /// <summary>Quanto vale encontrar o termo naquele lugar. Nulo quando não vale como resposta.</summary>
+    private (TermMatch Match, double Quality)? Evidence(Scoreboard board, Candidate candidate, Posting posting) => posting.Field switch
+    {
+        Field.Phrase when board.PhraseTerms[posting.Index] != 0 => (candidate.Match, candidate.Quality),
+        Field.Tag when !IsTinyPrefix(candidate) => (Weaker(candidate.Match, TermMatch.Tag), candidate.Quality * 0.6),
+        Field.Summary when !IsTinyPrefix(candidate) => (Weaker(candidate.Match, TermMatch.Summary), candidate.Quality * 0.45),
+        Field.Code when candidate.Match is not (TermMatch.TitleSynonym or TermMatch.TypoSynonym) =>
+            (Weaker(candidate.Match, TermMatch.Code), candidate.Quality * 0.3),
+        _ => null,
+    };
+
+    private bool IsTinyPrefix(Candidate candidate) =>
+        candidate.Match == TermMatch.TitlePrefix && vocabulary[candidate.Token].Length <= 2;
 
     private static TermMatch Weaker(TermMatch a, TermMatch b) => a > b ? a : b;
 
-    /// <summary>Termos raros pesam mais. "tabela" aparece em quase tudo e decide pouco.</summary>
-    private static double[] InverseFrequency(Scoreboard board, List<Term> terms, uint[] allowed)
-    {
-        var population = allowed.Count(a => a != 0);
-        var weights = new double[terms.Count];
-        for (var t = 0; t < terms.Count; t++)
-        {
-            weights[t] = Math.Log(1 + ((double)population / Math.Max(1, board.CountMatches(t))));
-        }
-
-        return weights;
-    }
-
-    private (MatchBand Band, double Score, int? Phrase) Score(Scoreboard board, Entry entry, List<Term> terms, double[] idf)
+    private (MatchBand Band, double Score, int? Phrase) Score(Scoreboard board, Entry entry, List<Term> terms)
     {
         var worst = TermMatch.Title;
-        double total = 0, sum = 0, bonus = 0;
+        double total = 0, found = 0, sum = 0, bonus = 0;
         var strong = 0;
         var matched = 0;
         for (var t = 0; t < terms.Count; t++)
@@ -574,7 +732,7 @@ public sealed class SearchIndex
             }
 
             strong++;
-            total += idf[t];
+            total += board.Weights[t];
             if (match > worst)
             {
                 worst = match;
@@ -583,29 +741,46 @@ public sealed class SearchIndex
             if (match != TermMatch.None)
             {
                 matched++;
-                sum += idf[t] * board.QualityOf(entry.Position, t) * (0.6 + (0.4 * PhraseCoverage(board, entry, t)));
+                found += board.Weights[t];
+                sum += board.Weights[t] * board.QualityOf(entry.Position, t) * (0.6 + (0.4 * PhraseCoverage(board, entry, t)));
             }
         }
 
-        if (strong == 0 || matched == 0)
+        if (strong == 0 || matched == 0 || found / total < MinCoverage)
         {
             return (MatchBand.None, 0, null);
         }
 
         var phrase = BestPhrase(board, entry);
         var together = phrase is { } index ? BitOperations.PopCount(board.PhraseTerms[index]) : 0;
-        var score = (sum / total) + bonus + (strong > 1 ? 0.1 * Math.Min(together, strong) / strong : 0);
+        var score = (sum / total) + bonus + (strong > 1 ? 0.1 * Math.Min(together, strong) / strong : 0) + (0.04 * Focus(board, entry));
         var band = worst switch
         {
             TermMatch.Title => MatchBand.Title,
             TermMatch.TitleSynonym => MatchBand.Synonym,
             TermMatch.TitlePrefix => MatchBand.Prefix,
-            TermMatch.Details => MatchBand.Details,
+            TermMatch.Tag => MatchBand.Tag,
+            TermMatch.Summary => MatchBand.Summary,
             TermMatch.Code => MatchBand.Code,
-            TermMatch.Typo => MatchBand.Typo,
+            TermMatch.Typo or TermMatch.TypoSynonym => MatchBand.Typo,
             _ => MatchBand.Partial,
         };
-        return (band, score, phrase);
+        return band == MatchBand.Partial && score < MinPartialScore ? (MatchBand.None, 0, null) : (band, score, phrase);
+    }
+
+    /// <summary>
+    /// Parte dos títulos e apelidos que fala do que foi digitado. Decide empates: "colunas" está em duas
+    /// receitas, mas só uma delas trata de colunas o tempo todo.
+    /// </summary>
+    private static double Focus(Scoreboard board, Entry entry)
+    {
+        var related = 0;
+        for (var i = entry.TitlePhrase; i < entry.EndPhrase; i++)
+        {
+            related += board.PhraseTerms[i] == 0 ? 0 : 1;
+        }
+
+        return (double)related / (entry.EndPhrase - entry.TitlePhrase);
     }
 
     /// <summary>Quanto do título ou alias que contém o termo foi coberto pela consulta.</summary>
@@ -655,7 +830,7 @@ public sealed class SearchIndex
         {
             MatchBand? band =
                 phrases[entry.TitlePhrase..entry.EndPhrase].Any(p => p.Folded.Contains(literal, StringComparison.Ordinal)) ? MatchBand.Title
-                : entry.FoldedDetails.Contains(literal, StringComparison.Ordinal) ? MatchBand.Details
+                : entry.FoldedDetails.Contains(literal, StringComparison.Ordinal) ? MatchBand.Summary
                 : entry.FoldedCode.Where((code, v) => (allowed & (1u << v)) != 0 && code.Contains(literal, StringComparison.Ordinal)).Any() ? MatchBand.Code
                 : null;
             if (band is null)
@@ -694,7 +869,15 @@ public sealed class SearchIndex
             Array.Fill(matches, TermMatch.None);
             qualities = new double[entryCount * termCount];
             PhraseTerms = new uint[phraseCount];
+            Weights = new double[termCount];
         }
+
+        public double[] Weights { get; }
+
+        public bool HasSilencedQuestion { get; set; }
+
+        /// <summary>Algum termo só existe em receitas que os filtros esconderam.</summary>
+        public bool HasHiddenTerm { get; set; }
 
         /// <summary>Termos presentes em cada título ou alias, um bit por termo.</summary>
         public uint[] PhraseTerms { get; }
@@ -712,18 +895,18 @@ public sealed class SearchIndex
             }
         }
 
-        public int CountMatches(int term)
+        public bool AnyMatch(int term)
         {
-            var count = 0;
             for (var slot = term; slot < matches.Length; slot += termCount)
             {
-                count += matches[slot] == TermMatch.None ? 0 : 1;
+                if (matches[slot] != TermMatch.None)
+                {
+                    return true;
+                }
             }
 
-            return count;
+            return false;
         }
-
-        public bool AnyMatch(int term) => CountMatches(term) > 0;
     }
 
     // ---------------------------------------------------------------- filtros e preferência
@@ -785,6 +968,11 @@ public sealed class SearchIndex
             if (order == 0)
             {
                 order = recent.GetValueOrDefault(a.Recipe.Id, int.MaxValue).CompareTo(recent.GetValueOrDefault(b.Recipe.Id, int.MaxValue));
+            }
+
+            if (order == 0)
+            {
+                order = b.Score.CompareTo(a.Score);
             }
 
             return order != 0 ? order : string.CompareOrdinal(a.Recipe.Id, b.Recipe.Id);

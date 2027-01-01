@@ -14,7 +14,12 @@
     "linhas sem par",
     "registros órfãos",
     "not exists",
-    "missing rows"
+    "missing rows",
+    "não existem na outra tabela",
+    "diferença entre tabelas",
+    "comparar tabelas",
+    "not in",
+    "unmatched rows"
   ],
   "tags": [
     "join",

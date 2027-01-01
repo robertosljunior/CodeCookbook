@@ -145,6 +145,17 @@ public sealed class EditorFlowTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData("Listar arquivos no Databricks")]
+    [InlineData("Consulta SQL de vendas")]
+    [InlineData("Notebook Databricks")]
+    public void Receita_recem_salva_aparece_mesmo_com_nome_de_filtro_no_titulo(string title)
+    {
+        var recipe = Save(title, "x = 1");
+        session.Palette.Reveal(recipe);
+        Assert.Equal(recipe.Id, session.Palette.Selected?.Recipe.Id);
+    }
+
     [Fact]
     public void Editar_mantem_identificador_favorito_e_aumenta_a_revisao()
     {
