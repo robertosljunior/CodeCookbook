@@ -51,8 +51,15 @@ public static partial class RecipeReader
 
         using (document)
         {
-            var reader = new Reader(origin);
-            return reader.Read(document.RootElement);
+            try
+            {
+                return new Reader(origin).Read(document.RootElement);
+            }
+            catch (InvalidOperationException)
+            {
+                // O JSON pode conter metade de um par UTF-16, como \ud83d sozinho. Só a leitura do texto descobre.
+                return new(null, ["O arquivo tem um texto com um caractere danificado."]);
+            }
         }
     }
 
@@ -139,6 +146,10 @@ public static partial class RecipeReader
             if (parameter.Min > parameter.Max)
             {
                 errors.Add($"Os limites do campo “{parameter.Id}” estão invertidos.");
+            }
+            else if (parameter.Min is null && parameter.Max < RecipeParameter.DefaultMin)
+            {
+                errors.Add($"O campo “{parameter.Id}” tem máximo {parameter.Max}, mas sem min o menor valor é {RecipeParameter.DefaultMin}. Informe min.");
             }
 
             if (parameter.MaxParts is { } parts && (parameter.Type != ParameterType.Table || parts < 1))
@@ -262,12 +273,17 @@ public static partial class RecipeReader
         {
             errors.Add($"{name} tem chaves duplas fora de um marcador válido.");
         }
+        else if (!variant.Body.IsLiteral)
+        {
+            errors.AddRange(Template.FindMalformedMarkers(variant.Body.Source, [.. recipe.Parameters.Select(p => p.Id)])
+                .Select(m => $"{name} tem “{m}”, que cita um campo fora do padrão {{{{campo|formato}}}} e sairia como texto."));
+        }
     }
 
-    [GeneratedRegex("^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\A[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*\z", RegexOptions.CultureInvariant)]
     private static partial Regex IdPattern();
 
-    [GeneratedRegex("^[A-Za-z_][A-Za-z0-9_]*$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\A[A-Za-z_][A-Za-z0-9_]*\z", RegexOptions.CultureInvariant)]
     private static partial Regex ParameterIdPattern();
 
     private sealed class Reader(RecipeOrigin origin)
@@ -422,7 +438,7 @@ public static partial class RecipeReader
                     Note = String(element, "note"),
                 };
 
-                if (element.TryGetProperty("deriveFrom", out _))
+                if (Has(element, "deriveFrom"))
                 {
                     drafts.Add(ReadDerived(element, draft));
                 }
@@ -440,7 +456,7 @@ public static partial class RecipeReader
         {
             var sourceId = String(element, "deriveFrom");
             var wrapper = String(element, "wrapper");
-            if (element.TryGetProperty("template", out _))
+            if (Has(element, "template"))
             {
                 errors.Add($"{draft.Output.Info().Label} declara template e deriveFrom ao mesmo tempo.");
             }
@@ -513,6 +529,9 @@ public static partial class RecipeReader
                 Diagnostic = diagnostic,
             };
         }
+
+        /// <summary>Nulo conta como ausente, como nos demais campos opcionais.</summary>
+        private static bool Has(JsonElement parent, string name) => parent.TryGetProperty(name, out var value) && value.ValueKind != JsonValueKind.Null;
 
         private string String(JsonElement parent, string name, bool required = false)
         {

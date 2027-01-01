@@ -40,6 +40,25 @@ public sealed class TsqlSyntaxTests
         Assert.Equal(8, count);
     }
 
+    /// <summary>Toda palavra que o analisador não lê como nome precisa sair entre colchetes.</summary>
+    [Fact]
+    public void Palavra_reservada_em_T_SQL_sai_sempre_delimitada()
+    {
+        var format = TemplateFormats.Find("tsqlName")!;
+        var words = Enum.GetNames<TSqlTokenType>().Where(w => w.All(char.IsAsciiLetterOrDigit)).ToList();
+        foreach (var word in words)
+        {
+            var name = format.Apply(new(ParameterType.Column, word, [word]));
+            var fragment = new TSqlFabricDWParser(initialQuotedIdentifiers: true).Parse(new StringReader($"SELECT {name} FROM dbo.{name} GROUP BY {name}"), out var errors);
+            Assert.True(errors.Count == 0, $"{name}: {string.Join(" ", errors.Select(e => e.Message))}");
+            var query = (QuerySpecification)((SelectStatement)((TSqlScript)fragment).Batches[0].Statements[0]).QueryExpression;
+            Assert.IsType<ColumnReferenceExpression>(Assert.IsType<SelectScalarExpression>(query.SelectElements[0]).Expression);
+        }
+
+        Assert.True(words.Count > 200);
+        Assert.Equal("vendas", format.Apply(new(ParameterType.Column, "vendas", ["vendas"])));
+    }
+
     [Fact]
     public void O_analisador_usado_recusa_sintaxe_errada()
     {

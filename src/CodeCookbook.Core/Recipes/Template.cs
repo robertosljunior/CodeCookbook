@@ -105,6 +105,23 @@ public sealed partial class Template
             .Where(static m => m.Groups["escape"].Length == 0)
             .Select(static m => (m.Index, m.Length, m.Groups["id"].Value, m.Groups["format"].Value));
 
+    /// <summary>Lugares ocupados por marcadores, inclusive os escapados. Nenhum deles pode virar outro campo.</summary>
+    public static IReadOnlyList<(int Start, int End)> MarkerRanges(string text) =>
+        [.. MarkerPattern().Matches(text).Select(static m => (m.Index, m.Index + m.Length))];
+
+    /// <summary>
+    /// Chaves duplas que citam um destes campos sem formar um marcador, como <c>{{ tabela }}</c>. Sairiam no código
+    /// copiado como se fossem texto.
+    /// </summary>
+    public static IReadOnlyList<string> FindMalformedMarkers(string text, IReadOnlyCollection<string> parameterIds)
+    {
+        var valid = MarkerPattern().Matches(text).Select(static m => m.Index).ToHashSet();
+        return [.. BracesPattern().Matches(text).Where(m => !valid.Contains(m.Index) && parameterIds.Contains(m.Groups["id"].Value)).Select(static m => m.Value)];
+    }
+
+    /// <summary>Nomes citados entre chaves duplas. Um campo novo evita esses nomes para não mudar o sentido do código.</summary>
+    public static IEnumerable<string> NamesInBraces(string text) => BracesPattern().Matches(text).Select(static m => m.Groups["id"].Value);
+
     /// <summary>
     /// Chaves duplas que sobraram fora de um marcador bem formado. No catálogo distribuído isso é erro
     /// de autoria. Em receita pessoal é código legítimo, como Jinja ou f-string.
@@ -120,4 +137,7 @@ public sealed partial class Template
 
     [GeneratedRegex(@"\{\{(?<escape>!*)(?<id>[A-Za-z_][A-Za-z0-9_]*)\|(?<format>[A-Za-z][A-Za-z0-9]*)\}\}", RegexOptions.CultureInvariant)]
     private static partial Regex MarkerPattern();
+
+    [GeneratedRegex(@"\{\{\s*(?<id>[A-Za-z_][A-Za-z0-9_]*)[^{}\n]*\}{0,2}", RegexOptions.CultureInvariant)]
+    private static partial Regex BracesPattern();
 }

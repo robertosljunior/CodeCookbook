@@ -75,6 +75,11 @@ public static class RecipeRenderer
         foreach (var parameter in parameters)
         {
             var reading = ParameterReader.Read(parameter, values.GetValueOrDefault(parameter.Id), target);
+            if (reading.Value is { } text && QuotedText.Explain(variant, parameter, text.Text) is { } misfit)
+            {
+                reading = new(null, new ParameterIssue(parameter.Id, IssueKind.Invalid, misfit));
+            }
+
             if (reading.Value is { } value)
             {
                 foreach (var otherId in parameter.DistinctFrom)

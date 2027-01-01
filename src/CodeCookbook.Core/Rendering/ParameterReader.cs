@@ -36,7 +36,6 @@ public static class ParameterReader
 
     private static readonly SearchValues<char> PathWildcards = SearchValues.Create("*?[]{}");
     private static readonly char[] ColumnSeparators = [',', '\t', '\n'];
-    private static readonly char[] Invisible = ['\u200B', '\u200C', '\u200D', '\u2060', '\uFEFF'];
 
     public static ParameterReading Read(RecipeParameter parameter, string? raw, Target target)
     {
@@ -48,6 +47,11 @@ public static class ParameterReader
             return parameter.Required
                 ? new(null, new ParameterIssue(parameter.Id, IssueKind.Missing, MissingMessage(parameter)))
                 : default;
+        }
+
+        if (HasBrokenPair(text))
+        {
+            return new(null, new ParameterIssue(parameter.Id, IssueKind.Invalid, "O valor tem um caractere danificado. Apague e digite de novo."));
         }
 
         string? error;
@@ -79,7 +83,12 @@ public static class ParameterReader
             return new(null, new ParameterIssue(parameter.Id, IssueKind.Invalid, error));
         }
 
-        var advice = parameter.Type == ParameterType.Path ? AdviseOnPath(value!.Text, target.Info().Platform) : null;
+        var advice = parameter.Type switch
+        {
+            ParameterType.Path => AdviseOnSpaces(value!.Text) ?? AdviseOnPath(value.Text, target.Info().Platform),
+            ParameterType.Text when value!.Text != parameter.Example => AdviseOnSpaces(value.Text),
+            _ => null,
+        };
         return new(value, null, advice is null ? null : new(parameter.Id, advice));
     }
 
@@ -132,6 +141,12 @@ public static class ParameterReader
             ? new(parameter.Id, $"{parameter.Label} e {LowerFirst(other.Label)} podem ser a mesma tabela. Confira os nomes completos.")
             : null;
     }
+
+    /// <summary>Espaços que a pessoa dificilmente enxerga, mas que impedem um filtro ou caminho de funcionar.</summary>
+    private static string? AdviseOnSpaces(string text) =>
+        text.Any(static c => c != ' ' && char.IsWhiteSpace(c)) ? "Há um espaço especial no valor, comum em textos copiados da web. Ele não é igual ao espaço do teclado."
+        : text[0] == ' ' || text[^1] == ' ' ? "O valor começa ou termina com espaço, e vai assim para o código."
+        : null;
 
     private static string? AdviseOnPath(string path, Platform platform)
     {
@@ -233,7 +248,7 @@ public static class ParameterReader
         var seen = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         for (var i = 0; i < names.Length; i++)
         {
-            var name = names[i] = names[i].Trim().Trim(Invisible);
+            var name = names[i] = TrimEdges(names[i]);
             if (name.Length == 0)
             {
                 return (null, i == names.Length - 1
@@ -259,15 +274,23 @@ public static class ParameterReader
 
     private static (ParameterValue?, string?) ReadInteger(string text, RecipeParameter parameter)
     {
-        var (min, max) = (parameter.Min ?? 1, parameter.Max ?? int.MaxValue);
-        if (!text.All(char.IsAsciiDigit))
+        var (min, max) = (parameter.Min ?? RecipeParameter.DefaultMin, parameter.Max ?? int.MaxValue);
+        var digits = min < 0 && text[0] == '-' ? text[1..] : text;
+        if (digits.Length == 0 || !digits.All(char.IsAsciiDigit))
         {
-            return (null, "Digite um número inteiro, só com algarismos.");
+            return (null, min < 0 ? "Digite um número inteiro. Para um negativo, comece com o sinal de menos." : "Digite um número inteiro, só com algarismos.");
         }
 
-        if (!int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var number) || number < min || number > max)
+        if (digits.Length > 1 && digits[0] == '0')
         {
-            return (null, parameter.Max is null
+            return (null, "Tire o zero à esquerda. Este campo é um número e não guarda esse zero.");
+        }
+
+        var isRepresentable = int.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number);
+        if (!isRepresentable || number < min || number > max)
+        {
+            var isLow = isRepresentable ? number < min : text[0] == '-';
+            return (null, parameter.Max is null && isLow
                 ? $"Use um número a partir de {Display(min)}."
                 : $"Use um número de {Display(min)} a {Display(max)}.");
         }
@@ -300,7 +323,18 @@ public static class ParameterReader
             return "Use uma única linha.";
         }
 
-        return text.Any(IsHidden) || HasBrokenPair(text) ? "Há um caractere invisível no texto. Digite o valor de novo." : null;
+        for (var i = 0; i < text.Length; i++)
+        {
+            if ((char.IsControl(text[i]) || IsInvisible(text[i]) || text[i] is '\u2028' or '\u2029') && !JoinsEmoji(text, i))
+            {
+                var before = text[Math.Max(0, i - 20)..i].Trim();
+                return before.Length == 0
+                    ? "O valor começa com um caractere invisível. Apague e digite de novo."
+                    : $"Há um caractere invisível depois de “{(char.IsLowSurrogate(before[0]) ? before[1..] : before)}”. Apague e digite esse ponto de novo.";
+            }
+        }
+
+        return null;
     }
 
     /// <summary>Metade de um par UTF-16. Não existe em UTF-8, então o valor mudaria ao ser gravado.</summary>
@@ -318,11 +352,19 @@ public static class ParameterReader
     }
 
     /// <summary>
-    /// Controles, separadores de linha Unicode e marcas de direção de texto. As marcas fazem o código
-    /// exibido diferir do executado, e o compilador Scala as recusa.
+    /// Junções, hífen opcional, BOM e marcas de direção. Um nome com um deles parece igual a outro na tela, e as
+    /// marcas de direção fazem o código exibido diferir do executado.
     /// </summary>
-    private static bool IsHidden(char c) =>
-        char.IsControl(c) || Invisible.Contains(c) || c is '\u2028' or '\u2029' or (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069');
+    private static bool IsInvisible(char c) =>
+        c is '\u00AD' or '\u061C' or '\uFEFF' or (>= '\u200B' and <= '\u200F') or (>= '\u202A' and <= '\u202E') or (>= '\u2060' and <= '\u2069');
+
+    /// <summary>A junção que forma um único desenho com dois emojis, como o de uma pessoa com um computador.</summary>
+    private static bool JoinsEmoji(string text, int at)
+    {
+        return text[at] == '\u200D' && at > 0 && at + 1 < text.Length && IsEmoji(text[at - 1]) && IsEmoji(text[at + 1]);
+
+        static bool IsEmoji(char c) => char.IsSurrogate(c) || c == '\uFE0F' || char.GetUnicodeCategory(c) == UnicodeCategory.OtherSymbol;
+    }
 
     private static string? ExplainColumn(string name, RecipeParameter parameter, Target target)
     {
@@ -383,7 +425,7 @@ public static class ParameterReader
             var what = c switch
             {
                 _ when char.IsWhiteSpace(c) => "tem espaço",
-                _ when char.IsControl(c) || Invisible.Contains(c) => "tem um caractere invisível",
+                _ when char.IsControl(c) || IsInvisible(c) => "tem um caractere invisível",
                 _ => $"tem o caractere “{c}”",
             };
             return $"“{Shorten(name)}” {what}. Nesta versão os nomes usam letras, números e sublinhado.";
@@ -400,9 +442,15 @@ public static class ParameterReader
     /// </summary>
     private static string TrimOuter(string text, ParameterType type)
     {
+        // Em um separador como " - ", os espaços fazem parte do valor.
+        if (type == ParameterType.Text)
+        {
+            return TrimEdges(text, static c => c == '\n' || IsInvisible(c));
+        }
+
         if (type != ParameterType.Columns)
         {
-            return text.Trim().Trim(Invisible).Trim();
+            return TrimEdges(text);
         }
 
         var start = text.AsSpan().TrimStart(' ');
@@ -412,6 +460,24 @@ public static class ParameterReader
         }
 
         return start.IsWhiteSpace() ? "" : start.Trim(' ').ToString();
+    }
+
+    private static string TrimEdges(string text) => TrimEdges(text, static c => char.IsWhiteSpace(c) || IsInvisible(c));
+
+    private static string TrimEdges(string text, Func<char, bool> isEdge)
+    {
+        var (start, end) = (0, text.Length);
+        while (start < end && isEdge(text[start]))
+        {
+            start++;
+        }
+
+        while (end > start && isEdge(text[end - 1]))
+        {
+            end--;
+        }
+
+        return text[start..end];
     }
 
     private static string MissingMessage(RecipeParameter parameter) => parameter.Type switch

@@ -65,7 +65,7 @@ public sealed class EditorFlowTests : IDisposable
         Assert.Equal(Code, editor.Preview!.Result.Code);
 
         editor.ConfirmParameter.Execute(null);
-        Assert.Equal("df = spark.table(\"{{tabela|plain}}\")\nprint(\"{{tabela|plain}}\", {{\"a\"}})", editor.Code);
+        Assert.Equal("df = spark.table(\"{{tabela|sparkName}}\")\nprint(\"{{tabela|plain}}\", {{\"a\"}})", editor.Code);
         Assert.Equal(Code, editor.Preview!.Result.Code);
         Assert.True(editor.Save());
 
@@ -249,6 +249,118 @@ public sealed class EditorFlowTests : IDisposable
         Assert.Equal("SELECT * FROM `x`.`y`", session.Palette.Detail!.Result.Code);
         session.Choose(Output.PySpark);
         Assert.Equal("spark.table(\"x.y\")", session.Palette.Detail.Result.Code);
+    }
+
+    /// <summary>A versão gerada segue a origem, então os destinos das duas nunca se separam.</summary>
+    [Fact]
+    public void Destinos_da_versao_gerada_acompanham_a_origem()
+    {
+        var recipe = session.Library.Index.Recipes.First(r =>
+            r.Variants.Any(v => v.DeriveFrom == Output.SparkSql) && r.Variants.First(v => v.Output == Output.SparkSql).Targets.Count > 1);
+        var editor = Open(new(EditorIntent.Duplicate, recipe));
+        editor.Languages.Single(l => l.Label == Output.PythonSql.Info().Label).IsSelected = true;
+        Assert.False(editor.IsEditable);
+        Assert.Empty(editor.Targets);
+
+        editor.Languages.Single(l => l.Label == Output.SparkSql.Info().Label).IsSelected = true;
+        foreach (var target in editor.Targets.Where(t => t.IsSelected).ToList())
+        {
+            target.IsSelected = false;
+            Assert.True(editor.HasChanges);
+        }
+
+        Assert.True(editor.Save());
+        var copy = session.Library.Index.Recipes.Single(r => r.IsPersonal);
+        Assert.Equal(
+            copy.Variants.Single(v => v.Output == Output.SparkSql).Targets,
+            copy.Variants.Single(v => v.Output == Output.PythonSql).Targets);
+    }
+
+    [Fact]
+    public void Marcador_digitado_errado_e_avisado_antes_de_salvar()
+    {
+        var editor = Open(new(EditorIntent.New, null, "Vendas"));
+        ApplyEdits(editor);
+        editor.Code = "spark.table(\"a.b\")";
+        editor.SetSelection(13, 3);
+        editor.ParametrizeCommand.Execute(null);
+        editor.ConfirmParameter.Execute(null);
+        editor.Code = "spark.table(\"{{ tabela }}\")";
+        Assert.False(editor.Save());
+        Assert.Contains("{{ tabela }}", editor.CodeProblem, StringComparison.Ordinal);
+    }
+
+    /// <summary>Quem esqueceu de escolher a linguagem antes de criar os campos não precisa refazê-los.</summary>
+    [Fact]
+    public void Trocar_a_linguagem_leva_os_campos_para_os_formatos_dela()
+    {
+        var editor = Open(new(EditorIntent.New, null, "Vendas"));
+        ApplyEdits(editor);
+        editor.Code = "WHERE status = \"Em aberto\"";
+        editor.SetSelection(16, 9);
+        editor.ParametrizeCommand.Execute(null);
+        editor.ConfirmParameter.Execute(null);
+        Assert.Equal("WHERE status = {{valor|pyString}}", editor.Code);
+
+        Choose(Output.TSql);
+        Assert.Equal("WHERE status = {{valor|tsqlString}}", editor.Code);
+        Assert.Equal("WHERE status = 'Em aberto'", editor.Preview!.Result.Code);
+
+        // Sem formato equivalente, a mensagem diz o que fazer.
+        Choose(Output.Text);
+        Assert.False(editor.Save());
+        Assert.Contains("O campo Valor foi criado para outra linguagem", editor.CodeProblem, StringComparison.Ordinal);
+
+        Choose(Output.Scala);
+        Assert.Equal("WHERE status = {{valor|scalaString}}", editor.Code);
+        Assert.True(editor.Save());
+
+        void Choose(Output output) => editor.Languages.Single(l => l.Label == output.Info().Label).IsSelected = true;
+    }
+
+    [Fact]
+    public void Apagar_o_ultimo_campo_a_mao_devolve_as_chaves_do_codigo()
+    {
+        var editor = Open(new(EditorIntent.New, null, "Modelo"));
+        ApplyEdits(editor);
+        editor.Code = "texto = \"{{campo|valor}}\"\nuf = \"SP\"";
+        editor.SetSelection(editor.Code.IndexOf("SP", StringComparison.Ordinal), 2);
+        editor.ParametrizeCommand.Execute(null);
+        editor.ConfirmParameter.Execute(null);
+        Assert.Contains("{{!campo|valor}}", editor.Code, StringComparison.Ordinal);
+
+        editor.Code = "texto = \"{{!campo|valor}}\"";
+        Assert.True(editor.Save());
+        session.Search("modelo");
+        Assert.Equal("texto = \"{{campo|valor}}\"", session.Palette.Detail!.Result.Code);
+    }
+
+    [Fact]
+    public void Campo_novo_nao_toma_um_nome_que_o_codigo_ja_usa_entre_chaves()
+    {
+        var editor = Open(new(EditorIntent.New, null, "Modelo"));
+        ApplyEdits(editor);
+        editor.Code = "{{ tabela }} = spark.table(\"a.b\")";
+        editor.SetSelection(editor.Code.IndexOf("a.b", StringComparison.Ordinal), 3);
+        editor.ParametrizeCommand.Execute(null);
+        editor.ConfirmParameter.Execute(null);
+        Assert.Equal("{{ tabela }} = spark.table(\"{{tabela_2|sparkName}}\")", editor.Code);
+        Assert.True(editor.Save());
+    }
+
+    [Fact]
+    public void Tipo_que_mudaria_o_codigo_e_recusado_no_formulario()
+    {
+        var editor = Open(new(EditorIntent.New, null, "Filtro"));
+        ApplyEdits(editor);
+        editor.Code = "df.select(\"uf\", total)";
+        editor.SetSelection(10, 11);
+        editor.ParametrizeCommand.Execute(null);
+        Assert.Equal(ParameterType.Text, editor.NewParameter!.Type);
+        editor.NewParameter.Type = ParameterType.Columns;
+        Assert.Contains("mistura", editor.NewParameterProblem, StringComparison.Ordinal);
+        editor.ConfirmParameter.Execute(null);
+        Assert.Equal("df.select(\"uf\", total)", editor.Code);
     }
 
     [Fact]

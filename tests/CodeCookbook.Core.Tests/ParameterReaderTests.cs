@@ -106,7 +106,6 @@ public sealed class ParameterReaderTests
     [Theory]
     [InlineData("10", 10)]
     [InlineData(" 1000 ", 1000)]
-    [InlineData("007", 7)]
     public void Inteiro_valido(string typed, int expected) =>
         Assert.Equal(expected, ParameterReader.Read(Parameter(ParameterType.Integer) with { Max = 1000 }, typed, Target.FabricNotebook).Value!.Number);
 
@@ -117,9 +116,74 @@ public sealed class ParameterReaderTests
     [InlineData("-5", "número inteiro")]
     [InlineData("1.000", "número inteiro")]
     [InlineData("10 linhas", "número inteiro")]
+    [InlineData("007", "zero à esquerda")]
     [InlineData("١٠", "número inteiro")]
     public void Inteiro_invalido(string typed, string expected) =>
         Assert.Contains(expected, ParameterReader.Read(Parameter(ParameterType.Integer) with { Max = 1000 }, typed, Target.FabricNotebook).Issue!.Message, StringComparison.Ordinal);
+
+    [Theory]
+    [InlineData("-7", -7, null)]
+    [InlineData("0", 0, null)]
+    [InlineData("-366", null, "de -365 a 0")]
+    [InlineData("1", null, "de -365 a 0")]
+    [InlineData("-", null, "sinal de menos")]
+    [InlineData("-07", null, "zero à esquerda")]
+    public void Inteiro_negativo_vale_quando_a_receita_permite(string typed, int? expected, string? problem)
+    {
+        var reading = ParameterReader.Read(Parameter(ParameterType.Integer) with { Min = -365, Max = 0 }, typed, Target.FabricNotebook);
+        Assert.Equal(expected, reading.Value?.Number);
+        Assert.Equal(problem is null, reading.Issue is null);
+        Assert.Contains(problem ?? "", reading.Issue?.Message ?? "", StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("3000000000", "de 1 a 2.147.483.647")]
+    [InlineData("0", "a partir de 1")]
+    public void Inteiro_sem_maximo_explica_o_limite_certo(string typed, string expected) =>
+        Assert.Contains(expected, Read(ParameterType.Integer, typed).Issue!.Message, StringComparison.Ordinal);
+
+    [Theory]
+    [InlineData(" - ", " - ", true)]
+    [InlineData(" ", " ", true)]
+    [InlineData("Natal\r\n", "Natal", false)]
+    [InlineData("\uFEFFNatal", "Natal", false)]
+    [InlineData("São\u00A0Paulo", "São\u00A0Paulo", true)]
+    [InlineData("São Paulo", "São Paulo", false)]
+    public void Texto_guarda_os_espacos_e_avisa(string typed, string expected, bool warns)
+    {
+        var reading = Read(ParameterType.Text, typed);
+        Assert.Equal(expected, reading.Value!.Text);
+        Assert.Equal(warns, reading.Advice is not null);
+
+        // O valor que a própria receita usa de exemplo não precisa de aviso.
+        Assert.Null(ParameterReader.Read(Parameter(ParameterType.Text) with { Example = expected }, typed, Target.FabricNotebook).Advice);
+    }
+
+    [Fact]
+    public void Espaco_especial_no_caminho_gera_aviso() =>
+        Assert.Contains("espaço especial", Read(ParameterType.Path, "Files/vendas\u00A02024").Advice!.Message, StringComparison.Ordinal);
+
+    /// <summary>Na ponta de um nome colado essas marcas não significam nada, e o resultado é o que a pessoa vê.</summary>
+    [Theory]
+    [InlineData(ParameterType.Path)]
+    [InlineData(ParameterType.Table)]
+    [InlineData(ParameterType.Columns)]
+    [InlineData(ParameterType.Text)]
+    public void Marca_invisivel_nas_pontas_e_descartada_e_no_meio_e_recusada(ParameterType type)
+    {
+        foreach (var mark in new[] { '\u200E', '\u200F', '\u061C', '\u00AD', '\u202A', '\u200B' })
+        {
+            Assert.Equal("vendas", Read(type, $"{mark}vendas{mark}").Value?.Text);
+            Assert.Contains("caractere invisível", Read(type, $"ven{mark}das").Issue!.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void Emoji_composto_e_aceito_e_a_mesma_juncao_em_uma_palavra_nao()
+    {
+        Assert.Equal("👩\u200D💻 e ❤\uFE0F\u200D🔥", Read(ParameterType.Text, "👩\u200D💻 e ❤\uFE0F\u200D🔥").Value!.Text);
+        Assert.Contains("depois de “ven”", Read(ParameterType.Text, "ven\u200Ddas").Issue!.Message, StringComparison.Ordinal);
+    }
 
     [Theory]
     [InlineData("Files/vendas/2024", Target.FabricNotebook, null)]
@@ -164,6 +228,7 @@ public sealed class ParameterReaderTests
         Assert.Null(Read(ParameterType.Path, $"Files/relatório {Chart}/2024").Issue);
         Assert.Equal(IssueKind.Invalid, Read(ParameterType.Path, $"Files/{Chart[0]}/2024").Issue?.Kind);
         Assert.Equal(IssueKind.Invalid, Read(ParameterType.Path, $"Files/{Chart[1]}").Issue?.Kind);
+        Assert.All(Enum.GetValues<ParameterType>(), type => Assert.Contains("danificado", Read(type, $"a{Chart[0]}").Issue!.Message, StringComparison.Ordinal));
     }
 
     [Theory]
@@ -188,7 +253,8 @@ public sealed class ParameterReaderTests
     [InlineData(null)]
     public void Vazio_e_pendencia_no_obrigatorio_e_ausencia_no_opcional(string? typed)
     {
-        foreach (var type in Enum.GetValues<ParameterType>())
+        // Em um texto livre, só espaços já é um valor, como o separador de concat_ws.
+        foreach (var type in Enum.GetValues<ParameterType>().Where(t => t != ParameterType.Text || typed != "   "))
         {
             Assert.Equal(IssueKind.Missing, Read(type, typed).Issue!.Kind);
             var optional = ParameterReader.Read(Parameter(type) with { Required = false }, typed, Target.FabricNotebook);

@@ -21,9 +21,35 @@ public enum CodeTokenKind
 
 public readonly record struct CodeToken(int Start, int Length, CodeTokenKind Kind);
 
-/// <summary>Texto entre aspas no código. O início inclui um prefixo do Python, como em <c>r"..."</c>.</summary>
-/// <param name="IsNested">Está dentro de outro texto, como o SQL de <c>spark.sql("...")</c>.</param>
-public readonly record struct CodeLiteral(int Start, int ContentStart, int ContentEnd, int End, bool IsNested);
+/// <summary>O que muda o sentido de um caractere dentro de um texto entre aspas.</summary>
+[Flags]
+public enum LiteralTraits
+{
+    None = 0,
+
+    /// <summary>A barra invertida é um caractere comum, como em T-SQL e em <c>r"..."</c>.</summary>
+    Raw = 1,
+
+    /// <summary>Aceita expressões, como <c>f"{x}"</c> no Python e <c>s"$x"</c> no Scala.</summary>
+    Interpolated = 2,
+
+    /// <summary>Aberto e fechado por três aspas.</summary>
+    Triple = 4,
+
+    /// <summary>Está dentro de outro texto, como o filtro de <c>spark.sql("... WHERE uf = 'SP'")</c>.</summary>
+    Nested = 8,
+
+    /// <summary>O conteúdo é SQL, como o argumento de <c>spark.sql</c>.</summary>
+    HoldsSql = 16,
+}
+
+/// <summary>Texto entre aspas no código. O início inclui o prefixo, como em <c>r"..."</c> e <c>s"..."</c>.</summary>
+public readonly record struct CodeLiteral(int Start, int ContentStart, int ContentEnd, int End, LiteralTraits Traits)
+{
+    public bool IsNested => Has(LiteralTraits.Nested);
+
+    public bool Has(LiteralTraits traits) => (Traits & traits) != 0;
+}
 
 /// <summary>
 /// Realce de sintaxe por varredura única. Serve para leitura, não valida o código. Os trechos devolvidos
@@ -108,6 +134,11 @@ public static class CodeHighlighter
                 {
                     i = Add(i, block ? After("*/", i + 2, end) : LineEnd(i, end), CodeTokenKind.Comment);
                 }
+                else if (c == '\'' && language == Language.Scala && !IsCharacter(i, end))
+                {
+                    // 'nome, sem fechar, é um símbolo. No Spark ele também indica uma coluna.
+                    i = Add(i, While(i + 1, end, IsWordCharacter), CodeTokenKind.Identifier);
+                }
                 else if (c is '"' or '\'')
                 {
                     i = ScanString(i, i, end, language);
@@ -137,12 +168,9 @@ public static class CodeHighlighter
 
         private int ScanWord(int start, int end, Language language)
         {
-            var stop = While(start, end, static x => char.IsLetterOrDigit(x) || x == '_');
+            var stop = While(start, end, IsWordCharacter);
             var word = code[start..stop];
-
-            // Prefixos de texto do Python, como f"..." e r'...'.
-            if (language == Language.Python && stop < end && code[stop] is '"' or '\'' && word.Length <= 2
-                && word.All(static x => "rbfuRBFU".Contains(x, StringComparison.Ordinal)))
+            if (stop < end && IsPrefix(word, code[stop], language))
             {
                 return ScanString(start, stop, end, language);
             }
@@ -162,11 +190,42 @@ public static class CodeHighlighter
             return Add(start, stop, kind);
         }
 
+        /// <summary>Prefixos de texto, como <c>f"..."</c> no Python, <c>r'...'</c> no Spark SQL e <c>s"..."</c> no Scala.</summary>
+        private static bool IsPrefix(string word, char quote, Language language) => quote is '"' or '\'' && language switch
+        {
+            Language.Python => word.Length <= 2 && word.All(static x => "rbfuRBFU".Contains(x, StringComparison.Ordinal)),
+            Language.SparkSql => word is "r" or "R",
+            Language.Scala => quote == '"',
+            _ => false,
+        };
+
+        private static LiteralTraits TraitsOf(ReadOnlySpan<char> prefix, bool triple, Language language)
+        {
+            var traits = triple ? LiteralTraits.Triple : LiteralTraits.None;
+            var (isRaw, isInterpolated) = language switch
+            {
+                Language.TSql => (true, false),
+                Language.Scala => prefix.Length > 0 ? (prefix is "raw", true) : (triple, false),
+                _ => (prefix.ContainsAny('r', 'R'), prefix.ContainsAny('f', 'F')),
+            };
+            return traits | (isRaw ? LiteralTraits.Raw : 0) | (isInterpolated ? LiteralTraits.Interpolated : 0);
+        }
+
         private int ScanString(int start, int quoteAt, int end, Language language)
         {
             var quote = code[quoteAt];
             var triple = language is Language.Python or Language.Scala
                 && quoteAt + 2 < end && code[quoteAt + 1] == quote && code[quoteAt + 2] == quote;
+            var traits = TraitsOf(code.AsSpan(start, quoteAt - start), triple, language);
+            var isRaw = (traits & LiteralTraits.Raw) != 0;
+
+            // Em r"\"" do Python a barra continua protegendo a aspa. Nos outros textos crus, não.
+            var protectsQuote = language switch
+            {
+                Language.Python => true,
+                Language.Scala => !triple,
+                _ => !isRaw,
+            };
             var closing = triple ? new string(quote, 3) : quote.ToString();
             var content = quoteAt + closing.Length;
             var i = content;
@@ -174,10 +233,9 @@ public static class CodeHighlighter
             {
                 if (string.CompareOrdinal(code, i, closing, 0, closing.Length) != 0)
                 {
-                    // No T-SQL a barra invertida é um caractere comum.
-                    i += code[i] == '\\' && language != Language.TSql ? 2 : 1;
+                    i += code[i] == '\\' && protectsQuote ? 2 : 1;
                 }
-                else if (language is Language.SparkSql or Language.TSql && i + 1 < end && code[i + 1] == quote)
+                else if ((language == Language.TSql || (language == Language.SparkSql && !isRaw)) && i + 1 < end && code[i + 1] == quote)
                 {
                     // Em SQL a aspa dobrada continua o mesmo texto.
                     i += 2;
@@ -190,23 +248,25 @@ public static class CodeHighlighter
 
             var contentEnd = Math.Min(i, end);
             var stop = Math.Min(contentEnd + closing.Length, end);
+            var holdsSql = language is Language.Python or Language.Scala && IsSparkSqlArgument(start);
             if (contentEnd + closing.Length <= end)
             {
-                Literals.Add(new(start, content, contentEnd, stop, isNested));
+                Literals.Add(new(start, content, contentEnd, stop,
+                    traits | (isNested ? LiteralTraits.Nested : 0) | (holdsSql ? LiteralTraits.HoldsSql : 0)));
             }
 
-            if (language == Language.Python && IsSparkSqlArgument(start))
+            if (holdsSql)
             {
                 Add(start, content, CodeTokenKind.String);
                 isNested = true;
-                ScanEmbeddedSql(content, contentEnd);
+                ScanEmbeddedSql(content, contentEnd, isRaw);
                 isNested = false;
                 return Add(contentEnd, stop, CodeTokenKind.String);
             }
 
             for (var position = start; position < stop;)
             {
-                var escape = language == Language.TSql ? -1 : code.IndexOf('\\', position, stop - position);
+                var escape = isRaw ? -1 : code.IndexOf('\\', position, stop - position);
                 if (escape < 0)
                 {
                     return Add(position, stop, CodeTokenKind.String);
@@ -220,11 +280,11 @@ public static class CodeHighlighter
         }
 
         /// <summary>O SQL dentro de <c>spark.sql("...")</c> continua legível mesmo em uma única linha.</summary>
-        private void ScanEmbeddedSql(int start, int end)
+        private void ScanEmbeddedSql(int start, int end, bool isRaw)
         {
             while (start < end)
             {
-                var escape = code.IndexOf('\\', start, end - start);
+                var escape = isRaw ? -1 : code.IndexOf('\\', start, end - start);
                 if (escape < 0)
                 {
                     Scan(start, end, Language.SparkSql);
@@ -238,6 +298,22 @@ public static class CodeHighlighter
 
         private bool IsSparkSqlArgument(int start) =>
             code.AsSpan(0, start).TrimEnd().EndsWith("spark.sql(");
+
+        /// <summary>Um caractere do Scala, como <c>'a'</c>, <c>'\n'</c> ou <c>'\u0041'</c>.</summary>
+        private bool IsCharacter(int start, int end)
+        {
+            var content = start + 1;
+            if (content >= end)
+            {
+                return false;
+            }
+
+            return code[content] == '\\'
+                ? code.IndexOf('\'', Math.Min(content + 2, end), Math.Min(6, end - Math.Min(content + 2, end))) >= 0
+                : content + 1 < end && code[content + 1] == '\'';
+        }
+
+        private static bool IsWordCharacter(char c) => char.IsLetterOrDigit(c) || c == '_';
 
         private bool IsCommentStart(int i, int end, Language language, out bool block)
         {

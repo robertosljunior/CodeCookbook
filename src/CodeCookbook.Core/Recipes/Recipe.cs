@@ -68,6 +68,9 @@ public sealed record Recipe
 
 public sealed record RecipeParameter
 {
+    /// <summary>Menor inteiro aceito quando a receita não informa outro. Quantidades começam em 1.</summary>
+    public const int DefaultMin = 1;
+
     public required string Id { get; init; }
 
     public required string Label { get; init; }

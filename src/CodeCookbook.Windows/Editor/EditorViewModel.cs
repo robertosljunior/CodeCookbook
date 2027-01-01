@@ -15,14 +15,27 @@ public sealed class VariantDraft
 
     public string Code { get; set; } = "";
 
-    /// <summary>Gerada a partir do Spark SQL. Não tem código próprio para editar.</summary>
-    public Output? DeriveFrom { get; init; }
+    /// <summary>Versão em Spark SQL da qual esta é gerada. Nulo quando há código próprio para editar.</summary>
+    public VariantDraft? Source { get; private set; }
 
     public string? Binding { get; init; }
 
     public string Note { get; init; } = "";
 
-    public static VariantDraft From(RecipeVariant variant, bool hasParameters) => new()
+    public static List<VariantDraft> FromAll(IReadOnlyList<RecipeVariant> variants, bool hasParameters)
+    {
+        var pairs = variants.Select(v => (Variant: v, Draft: From(v, hasParameters))).ToList();
+        foreach (var (variant, draft) in pairs.Where(p => p.Variant.DeriveFrom is not null))
+        {
+            // A leitura do contrato já garantiu que a origem existe e cobre os mesmos destinos.
+            draft.Source = pairs.First(p =>
+                p.Variant.DeriveFrom is null && p.Variant.Output == variant.DeriveFrom && variant.Targets.All(p.Variant.Targets.Contains)).Draft;
+        }
+
+        return [.. pairs.Select(p => p.Draft)];
+    }
+
+    private static VariantDraft From(RecipeVariant variant, bool hasParameters) => new()
     {
         Output = variant.Output,
         Targets = variant.Targets,
@@ -31,7 +44,6 @@ public sealed class VariantDraft
         Code = variant.Body.IsLiteral || hasParameters
             ? variant.Body.Source
             : Parametrizer.Apply(variant.Body.Source, Template.UnescapeEdits(variant.Body.Source)),
-        DeriveFrom = variant.DeriveFrom,
         Binding = variant.Binding,
         Note = variant.Note,
     };
@@ -244,8 +256,8 @@ public sealed class EditorViewModel : ObservableObject
         effect = source?.Effect ?? Effect.Unknown;
 
         var hasParameters = source is { Parameters.Count: > 0 };
-        variants = [.. source?.Variants.Select(v => VariantDraft.From(v, hasParameters)) ?? [NewVariant(preferred)]];
-        diagnostics = [.. source?.Review?.Diagnostic?.Variants.Select(v => VariantDraft.From(v, hasParameters)) ?? []];
+        variants = source is null ? [NewVariant(preferred)] : VariantDraft.FromAll(source.Variants, hasParameters);
+        diagnostics = VariantDraft.FromAll(source?.Review?.Diagnostic?.Variants ?? [], hasParameters);
         foreach (var parameter in source?.Parameters ?? [])
         {
             Parameters.Add(new(parameter, Refresh, RemoveParameter));
@@ -347,11 +359,11 @@ public sealed class EditorViewModel : ObservableObject
 
     public string Code
     {
-        get => current.DeriveFrom is null ? current.Code : "";
+        get => IsEditable ? current.Code : "";
         set
         {
             var text = Template.NormalizeLineBreaks(value ?? "");
-            if (current.DeriveFrom is null && current.Code != text)
+            if (IsEditable && current.Code != text)
             {
                 current.Code = text;
                 CodeProblem = null;
@@ -369,9 +381,9 @@ public sealed class EditorViewModel : ObservableObject
     }
 
     /// <summary>Falso para a versão gerada a partir do Spark SQL.</summary>
-    public bool IsEditable => current.DeriveFrom is null;
+    public bool IsEditable => current.Source is null;
 
-    public string DerivedNote => $"Esta versão é gerada a partir do código em {(current.DeriveFrom ?? Output.SparkSql).Info().Label}. Edite aquela aba para mudar as duas.";
+    public string DerivedNote => $"Esta versão é gerada a partir do código em {(current.Source ?? current).Output.Info().Label}. Edite aquela aba para mudar as duas.";
 
     /// <summary>Resultado com os exemplos no lugar dos campos. Só aparece quando há campos.</summary>
     public CodePreview? Preview
@@ -459,7 +471,10 @@ public sealed class EditorViewModel : ObservableObject
 
     public IReadOnlyList<Choice> Effects { get; }
 
-    /// <summary>Destinos possíveis para a linguagem atual. Nenhum marcado significa "Sem destino definido".</summary>
+    /// <summary>
+    /// Destinos possíveis para a linguagem atual. Nenhum marcado significa "Sem destino definido". Uma versão
+    /// gerada segue os destinos da origem, então não oferece a escolha.
+    /// </summary>
     public IReadOnlyList<TargetOption> Targets
     {
         get => targets;
@@ -487,16 +502,15 @@ public sealed class EditorViewModel : ObservableObject
     {
         Question = null;
         TitleProblem = string.IsNullOrWhiteSpace(Title) ? "Dê um título para encontrar a receita depois." : null;
-        var empty = variants.Find(v => v.DeriveFrom is null && string.IsNullOrWhiteSpace(v.Code));
-        CodeProblem = empty is null ? null : variants.Count == 1 ? "Cole ou digite o código." : $"Falta o código em {LabelOf(empty)}.";
+        var (faulty, problem) = FindCodeProblem();
+        if (faulty is not null && !ReferenceEquals(faulty, current))
+        {
+            Select(faulty);
+        }
+
+        CodeProblem = problem;
         if (TitleProblem is not null || CodeProblem is not null)
         {
-            if (empty is not null && !ReferenceEquals(empty, current))
-            {
-                Select(empty);
-                CodeProblem = $"Falta o código em {LabelOf(empty)}.";
-            }
-
             FocusRequested?.Invoke(this, TitleProblem is not null ? nameof(Title) : nameof(Code));
             return false;
         }
@@ -553,6 +567,33 @@ public sealed class EditorViewModel : ObservableObject
         null, null,
         new(() => Question = null));
 
+    /// <summary>A primeira versão que não pode ser salva e o motivo.</summary>
+    private (VariantDraft? Variant, string? Problem) FindCodeProblem()
+    {
+        var ids = Parameters.Select(p => p.Id).ToList();
+        foreach (var variant in variants.Where(v => v.Source is null))
+        {
+            if (string.IsNullOrWhiteSpace(variant.Code))
+            {
+                return (variant, variants.Count == 1 ? "Cole ou digite o código." : $"Falta o código em {LabelOf(variant)}.");
+            }
+
+            if (Template.FindMalformedMarkers(variant.Code, ids) is [var marker, ..])
+            {
+                return (variant, $"“{marker}” não é um campo válido e sairia como texto. Apague e use Transformar em parâmetro no lugar.");
+            }
+
+            var foreign = Template.FindMarkers(variant.Code).FirstOrDefault(m => ids.Contains(m.ParameterId) && TemplateFormats.Find(m.Format) is { } f && !f.Outputs.Contains(variant.Output));
+            if (foreign.ParameterId is not null)
+            {
+                var label = Parameters.First(p => p.Id == foreign.ParameterId).Label;
+                return (variant, $"O campo {label} foi criado para outra linguagem e não serve para {variant.Output.Info().Label}. Remova o campo e transforme o trecho de novo.");
+            }
+        }
+
+        return (null, null);
+    }
+
     private Recipe Build()
     {
         var bodies = Editable().Select(v => v.Code).ToList();
@@ -571,24 +612,30 @@ public sealed class EditorViewModel : ObservableObject
 
             // Um campo só pode se comparar com outro que ainda exista.
             Parameters = [.. used.Select(p => p with { DistinctFrom = [.. p.DistinctFrom.Where(d => used.Exists(u => u.Id == d))] })],
-            Variants = [.. variants.Select(v => ToVariant(v, variants, isTemplate))],
+            Variants = [.. variants.Select(v => ToVariant(v, isTemplate))],
             Review = source?.Review is { } review
-                ? review with { Diagnostic = review.Diagnostic is { } d ? d with { Variants = [.. diagnostics.Select(v => ToVariant(v, diagnostics, isTemplate))] } : null }
+                ? review with { Diagnostic = review.Diagnostic is { } d ? d with { Variants = [.. diagnostics.Select(v => ToVariant(v, isTemplate))] } : null }
                 : null,
             Origin = RecipeOrigin.Personal,
         };
     }
 
-    private static RecipeVariant ToVariant(VariantDraft draft, List<VariantDraft> siblings, bool isTemplate)
+    private RecipeVariant ToVariant(VariantDraft draft, bool isTemplate)
     {
-        var code = draft.DeriveFrom is { } from ? siblings.First(s => s.Output == from && s.DeriveFrom is null && draft.Targets.All(s.Targets.Contains)).Code : draft.Code;
+        var code = (draft.Source ?? draft).Code;
+        if (!isTemplate && Parameters.Count > 0)
+        {
+            // O marcador do último campo foi apagado à mão. O código volta a ser texto, sem a proteção das chaves.
+            code = Parametrizer.Apply(code, Template.UnescapeEdits(code));
+        }
+
         return new RecipeVariant
         {
             Output = draft.Output,
             Targets = draft.Targets,
             Body = isTemplate ? Template.Parse(code) : Template.Literal(code),
-            DeriveFrom = draft.DeriveFrom,
-            Wrapper = draft.DeriveFrom is null ? Wrapper.None : Wrapper.SparkSqlPython,
+            DeriveFrom = draft.Source?.Output,
+            Wrapper = draft.Source is null ? Wrapper.None : Wrapper.SparkSqlPython,
             Binding = draft.Binding,
             Note = draft.Note,
         };
@@ -617,6 +664,10 @@ public sealed class EditorViewModel : ObservableObject
         var kept = current.Targets.Where(t => Vocabulary.CanRun(output, t)).ToList();
         current.Targets = kept.Count > 0 ? kept : [Target.Generic];
         NotifyVariant();
+        if (Parametrizer.Translate(current.Code, output) is { Count: > 0 } edits)
+        {
+            CodeEditsRequested?.Invoke(this, edits);
+        }
     }
 
     private void Select(VariantDraft variant)
@@ -642,11 +693,7 @@ public sealed class EditorViewModel : ObservableObject
         variants.Remove(removed);
 
         // Sem o Spark SQL de origem, a versão gerada a partir dele não tem de onde vir.
-        if (removed.DeriveFrom is null)
-        {
-            variants.RemoveAll(v => v.DeriveFrom == removed.Output && v.Targets.Any(removed.Targets.Contains));
-        }
-
+        variants.RemoveAll(v => ReferenceEquals(v.Source, removed));
         if (variants.Count == 0)
         {
             variants.Add(NewVariant(removed.Output));
@@ -670,9 +717,8 @@ public sealed class EditorViewModel : ObservableObject
         }
 
         // A versão gerada acompanha os destinos da versão de origem.
-        var previous = current.Targets;
         current.Targets = next.Count > 0 ? [.. next.Order()] : [Target.Generic];
-        foreach (var derived in variants.Where(v => v.DeriveFrom == current.Output && v.Targets.SequenceEqual(previous)))
+        foreach (var derived in variants.Where(v => ReferenceEquals(v.Source, current)))
         {
             derived.Targets = current.Targets;
         }
@@ -742,7 +788,8 @@ public sealed class EditorViewModel : ObservableObject
         var existing = Parameters.FirstOrDefault(p => string.Equals(p.Label.Trim(), label, StringComparison.OrdinalIgnoreCase) && p.Parameter.Type == draft.Type);
         var parameter = existing?.Parameter ?? new RecipeParameter
         {
-            Id = Parametrizer.NewId(label, [.. Parameters.Select(p => p.Id)]),
+            // Um código com {{ tabela }}, de outra ferramenta, não pode passar a citar o campo novo.
+            Id = Parametrizer.NewId(label, [.. Parameters.Select(p => p.Id), .. Editable().SelectMany(v => Template.NamesInBraces(v.Code))]),
             Label = label,
             Type = draft.Type,
             Example = Parametrizer.ValueOf(current.Code, draft.Start, draft.Length, draft.Type, current.Output),
@@ -754,6 +801,11 @@ public sealed class EditorViewModel : ObservableObject
     /// <summary>O trecho original precisa ser um valor válido do tipo escolhido.</summary>
     private string? CheckExample(NewParameter draft)
     {
+        if (Parametrizer.ExplainMismatch(current.Code, draft.Start, draft.Length, draft.Type, current.Output) is { } mismatch)
+        {
+            return mismatch;
+        }
+
         var value = Parametrizer.ValueOf(current.Code, draft.Start, draft.Length, draft.Type, current.Output);
         var probe = new RecipeParameter { Id = "x", Label = draft.Label.Length > 0 ? draft.Label : "Campo", Type = draft.Type };
         return ParameterReader.Read(probe, value, current.Targets[0]).Issue?.Message;
@@ -781,7 +833,7 @@ public sealed class EditorViewModel : ObservableObject
         Refresh();
     }
 
-    private IEnumerable<VariantDraft> Editable() => variants.Concat(diagnostics).Where(v => v.DeriveFrom is null);
+    private IEnumerable<VariantDraft> Editable() => variants.Concat(diagnostics).Where(v => v.Source is null);
 
     private static List<TextEdit> InOrder(IEnumerable<TextEdit> first, IEnumerable<TextEdit> second) => [.. first.Concat(second).OrderBy(e => e.Start)];
 
@@ -797,7 +849,7 @@ public sealed class EditorViewModel : ObservableObject
 
         Choice.RefreshAll(Languages);
         Targets = [.. Vocabulary.Targets
-            .Where(t => t.Target != Target.Generic && Vocabulary.CanRun(current.Output, t.Target))
+            .Where(t => IsEditable && t.Target != Target.Generic && Vocabulary.CanRun(current.Output, t.Target))
             .Select(t => new TargetOption(t.Target, current.Targets.Contains(t.Target), ChangeTarget))];
         Notify(nameof(HasSeveralVariants));
         Notify(nameof(CanAddVariant));

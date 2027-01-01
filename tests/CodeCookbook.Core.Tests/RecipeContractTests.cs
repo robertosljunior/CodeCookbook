@@ -116,6 +116,10 @@ public sealed class RecipeContractTests
     [InlineData("\"wrapper\": \"sparkSqlPython\"", "\"wrapper\": \"eval\"", "único invólucro permitido")]
     [InlineData("\"binding\": \"df\"", "\"binding\": \"df; import os\"", "não serve como nome de variável")]
     [InlineData("\"binding\": \"df\"", "\"binding\": \"spark\"", "não serve como nome de variável")]
+    [InlineData("\"binding\": \"df\"", "\"binding\": \"df\\n\"", "não serve como nome de variável")]
+    [InlineData("\"id\": \"pessoal.teste\"", "\"id\": \"pessoal.teste\\n\"", "identificador da receita")]
+    [InlineData("\"title\": \"Teste\"", "\"title\": \"Teste \\ud83d\"", "caractere danificado")]
+    [InlineData("\"type\": \"table\" }", "\"type\": \"table\" }, { \"id\": \"dias\", \"type\": \"integer\", \"max\": 0 }", "Informe min")]
     [InlineData("\"effect\": \"read\"", "\"effect\": \"write\"", "precondições")]
     [InlineData("\"effect\": \"read\"", "\"effect\": \"unknown\"", "precisa declarar o efeito")]
     public void Problema_no_arquivo_e_explicado_sem_derrubar_a_leitura(string from, string to, string expected)
@@ -126,6 +130,44 @@ public sealed class RecipeContractTests
         var read = RecipeReader.Read(string.Concat(json.AsSpan(0, at), to, json.AsSpan(at + from.Length)), RecipeOrigin.Factory);
         Assert.Null(read.Recipe);
         Assert.Contains(read.Errors, e => e.Contains(expected, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Campo_opcional_nulo_conta_como_ausente()
+    {
+        var json = Minimal
+            .Replace("\"template\": \"SELECT", "\"deriveFrom\": null, \"template\": \"SELECT", StringComparison.Ordinal)
+            .Replace("\"deriveFrom\": \"spark-sql\"", "\"template\": null, \"deriveFrom\": \"spark-sql\"", StringComparison.Ordinal);
+        Assert.Empty(RecipeReader.Read(json, RecipeOrigin.Factory).Errors);
+    }
+
+    /// <summary>Sem isso, a receita pessoal copiaria o marcador como se fosse código.</summary>
+    [Theory]
+    [InlineData("{{ tabela|sparkTable }}", false)]
+    [InlineData("{{tabela}}", false)]
+    [InlineData("{{tabela|spark_table}}", false)]
+    [InlineData("{{tabela|sparkTable}", false)]
+    [InlineData("{{!tabela|sparkTable}}", true)]
+    [InlineData("{{ outra }}", true)]
+    [InlineData("{{ config(materialized='table') }}", true)]
+    public void Marcador_quase_certo_e_recusado_em_receita_pessoal(string text, bool isAccepted)
+    {
+        var json = OneVariant.Replace("{{tabela|sparkTable}}", "{{tabela|sparkTable}} " + text, StringComparison.Ordinal);
+        var errors = RecipeReader.Read(json, RecipeOrigin.Personal).Errors;
+        Assert.Equal(isAccepted, errors.Count == 0);
+        Assert.All(errors, e => Assert.Contains("sairia como texto", e, StringComparison.Ordinal));
+    }
+
+    /// <summary>O Python consome a barra que o formato coloca para o SQL, e o valor escaparia das aspas.</summary>
+    [Fact]
+    public void Texto_de_Spark_SQL_nao_entra_em_um_modelo_em_Python()
+    {
+        const string Json = """
+            { "schemaVersion": 1, "id": "x.y", "title": "X", "parameters": [ { "id": "t", "type": "text" } ],
+              "variants": [ { "output": "python-sql", "targets": ["generic"], "template": "spark.sql(\"SELECT 1 WHERE c = {{t|sparkString}}\")" } ] }
+            """;
+        Assert.Contains("não serve para", Assert.Single(RecipeReader.Read(Json, RecipeOrigin.Personal).Errors), StringComparison.Ordinal);
+        Assert.Empty(RecipeReader.Read(Json.Replace("python-sql", "spark-sql", StringComparison.Ordinal), RecipeOrigin.Personal).Errors);
     }
 
     [Theory]

@@ -118,10 +118,11 @@ public sealed class StorageTests : IDisposable
         good.Library.Save(recipe);
         var broken = app.WriteData(Path.Combine("recipes", "pessoal.quebrada.json"), "{ quebrado");
         var newer = app.WriteData(Path.Combine("recipes", "pessoal.futura.json"), "{ \"schemaVersion\": 7 }");
+        app.WriteData(Path.Combine("recipes", "pessoal.emoji.json"), "{ \"schemaVersion\": 1, \"id\": \"pessoal.emoji\", \"title\": \"Vendas \\ud83d\", \"variants\": [] }");
 
         var session = app.Open();
         Assert.Equal(1, session.Library.PersonalCount);
-        Assert.Equal(["pessoal.futura.json", "pessoal.quebrada.json"], session.Library.Issues.Select(i => i.FileName));
+        Assert.Equal(["pessoal.emoji.json", "pessoal.futura.json", "pessoal.quebrada.json"], session.Library.Issues.Select(i => i.FileName));
         Assert.Equal("{ quebrado", File.ReadAllText(broken));
         Assert.Equal("{ \"schemaVersion\": 7 }", File.ReadAllText(newer));
 

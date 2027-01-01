@@ -25,6 +25,7 @@ public static class TemplateFormats
 {
     private static readonly ParameterType[] Table = [ParameterType.Table];
     private static readonly ParameterType[] Columns = [ParameterType.Columns, ParameterType.Column];
+    private static readonly ParameterType[] Names = [ParameterType.Table, ParameterType.Columns, ParameterType.Column];
     private static readonly ParameterType[] Number = [ParameterType.Integer];
     private static readonly ParameterType[] FreeText = [ParameterType.Path, ParameterType.Text];
 
@@ -37,11 +38,23 @@ public static class TemplateFormats
     private static readonly Output[] WithBackticks = [Output.SparkSql, Output.PythonSql, Output.PySpark, Output.Scala, Output.Text];
     private static readonly Output[] WithBrackets = [Output.TSql, Output.Text];
 
+    /// <summary>Formatos que escrevem a mesma coisa, cada um na sua linguagem.</summary>
+    private static readonly string[][] Equivalents =
+    [
+        ["sparkTable", "tsqlTable"],
+        ["sparkColumns", "tsqlColumns"],
+        ["sparkName", "tsqlName"],
+        ["sparkTablePy", "sparkTableScala"],
+        ["pyColumns", "scalaColumns"],
+        ["pyString", "scalaString", "sparkString", "tsqlString"],
+    ];
+
     private static readonly FrozenDictionary<string, TemplateFormat> ByName = new TemplateFormat[]
     {
         // Spark SQL
         new("sparkTable", Table, WithBackticks, false, static v => SparkName(v.Parts)),
         new("sparkColumns", Columns, WithBackticks, false, static v => Join(v, ", ", Backtick)),
+        new("sparkName", Names, WithBackticks, false, static v => DelimitAsNeeded(v, ReservedWords.Spark, Backtick)),
         new("sparkNullCounts", Columns, SparkSql, false,
             static v => Join(v, ",\n  ", static c => $"COUNT(CASE WHEN {Backtick(c)} IS NULL THEN 1 END) AS {Backtick(c)}")),
         new("sparkAnyNull", Columns, SparkSql, false, static v => Join(v, " OR ", static c => $"{Backtick(c)} IS NULL")),
@@ -53,7 +66,9 @@ public static class TemplateFormats
         new("mergeSet", Columns, SparkSql, false,
             static v => Join(v, ",\n    ", static c => $"{Backtick(c)} = origem.{Backtick(c)}")),
         new("mergeSourceColumns", Columns, SparkSql, false, static v => Join(v, ", ", static c => $"origem.{Backtick(c)}")),
-        new("sparkString", FreeText, SparkSql, false, static v => SparkString(v.Text)),
+
+        // Em um texto do Python, a barra do escape seria consumida antes de chegar ao SQL.
+        new("sparkString", FreeText, [Output.SparkSql], false, static v => SparkString(v.Text)),
 
         // PySpark
         new("sparkTablePy", Table, Python, false, static v => PythonString(SparkName(v.Parts))),
@@ -71,6 +86,7 @@ public static class TemplateFormats
         // T-SQL
         new("tsqlTable", Table, WithBrackets, false, static v => string.Join('.', v.Parts.Select(Bracket))),
         new("tsqlColumns", Columns, WithBrackets, false, static v => Join(v, ", ", Bracket)),
+        new("tsqlName", Names, WithBrackets, false, static v => DelimitAsNeeded(v, ReservedWords.Tsql, Bracket)),
         new("tsqlNullCounts", Columns, TSql, false,
             static v => Join(v, ",\n  ", static c => $"COUNT_BIG(CASE WHEN {Bracket(c)} IS NULL THEN 1 END) AS {Bracket(c)}")),
         new("tsqlTop", Number, TSql, true, static v => $"TOP ({v.Text}) "),
@@ -81,9 +97,13 @@ public static class TemplateFormats
         new("plain", Enum.GetValues<ParameterType>(), Enum.GetValues<Output>(), false, static v => v.Text),
     }.ToFrozenDictionary(f => f.Name, StringComparer.Ordinal);
 
-    public static IReadOnlyCollection<string> Names => ByName.Keys;
+    public static IReadOnlyCollection<string> All => ByName.Keys;
 
     public static TemplateFormat? Find(string name) => ByName.GetValueOrDefault(name);
+
+    /// <summary>O próprio formato, se ele serve para a saída, ou o que escreve a mesma coisa nela. Nulo quando não há.</summary>
+    public static string? EquivalentIn(string name, Output output) =>
+        new[] { name }.Concat(Equivalents.FirstOrDefault(e => e.Contains(name)) ?? []).FirstOrDefault(n => Find(n)?.Outputs.Contains(output) == true);
 
     /// <summary>Literal Python entre aspas duplas. Também é usado pelo invólucro <c>spark.sql</c>.</summary>
     public static string PythonString(string text) => $"\"{EscapeDoubleQuoted(text)}\"";
@@ -149,6 +169,13 @@ public static class TemplateFormats
     private static string Backtick(string name) => $"`{name.Replace("`", "``", StringComparison.Ordinal)}`";
 
     private static string Bracket(string name) => $"[{name.Replace("]", "]]", StringComparison.Ordinal)}]";
+
+    /// <summary>
+    /// Nome sem delimitador enquanto o dialeto permite. É o formato usado quando o código colado não tinha
+    /// delimitadores, para que ele continue como a pessoa escreveu.
+    /// </summary>
+    private static string DelimitAsNeeded(ParameterValue value, FrozenSet<string> reserved, Func<string, string> delimit) =>
+        string.Join(value.Type == ParameterType.Table ? "." : ", ", value.Parts.Select(p => Ascii.IsValid(p) && !reserved.Contains(p) ? p : delimit(p)));
 
     private static string Join(ParameterValue value, string separator, Func<string, string> convert) =>
         string.Join(separator, value.Parts.Select(convert));

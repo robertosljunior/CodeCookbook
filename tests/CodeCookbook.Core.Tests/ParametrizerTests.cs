@@ -14,16 +14,16 @@ public sealed class ParametrizerTests
     /// <summary>O trecho entre « e » é a seleção.</summary>
     public static TheoryData<string, Output, ParameterType, string, string> Cases => new()
     {
-        { "df = spark.table(\"«bronze.vendas»\")", Output.PySpark, ParameterType.Table, "bronze.vendas", "df = spark.table(\"{{x|plain}}\")" },
-        { "df = spark.table(«\"bronze.vendas\"»)", Output.PySpark, ParameterType.Table, "bronze.vendas", "df = spark.table(\"{{x|plain}}\")" },
-        { "SELECT * FROM «bronze.vendas» WHERE a = 1", Output.SparkSql, ParameterType.Table, "bronze.vendas", "SELECT * FROM {{x|plain}} WHERE a = 1" },
+        { "df = spark.table(\"«bronze.vendas»\")", Output.PySpark, ParameterType.Table, "bronze.vendas", "df = spark.table(\"{{x|sparkName}}\")" },
+        { "df = spark.table(«\"bronze.vendas\"»)", Output.PySpark, ParameterType.Table, "bronze.vendas", "df = spark.table(\"{{x|sparkName}}\")" },
+        { "SELECT * FROM «bronze.vendas» WHERE a = 1", Output.SparkSql, ParameterType.Table, "bronze.vendas", "SELECT * FROM {{x|sparkName}} WHERE a = 1" },
         { "SELECT * FROM «`bronze`.`vendas`»", Output.SparkSql, ParameterType.Table, "bronze.vendas", "SELECT * FROM {{x|sparkTable}}" },
         { "SELECT * FROM «[dbo].[vendas]»", Output.TSql, ParameterType.Table, "dbo.vendas", "SELECT * FROM {{x|tsqlTable}}" },
-        { "SELECT * FROM «vendas»", Output.SparkSql, ParameterType.Table, "vendas", "SELECT * FROM {{x|plain}}" },
+        { "SELECT * FROM «vendas»", Output.SparkSql, ParameterType.Table, "vendas", "SELECT * FROM {{x|sparkName}}" },
         { "df.groupBy(\"«filial»\")", Output.PySpark, ParameterType.Column, "filial", "df.groupBy(\"{{x|plain}}\")" },
         { "df.groupBy(«\"loja_id\", \"pedido_id\"»)", Output.PySpark, ParameterType.Columns, "loja_id, pedido_id", "df.groupBy({{x|pyColumns}})" },
         { "df.groupBy(«\"loja_id\", \"pedido_id\"»)", Output.Scala, ParameterType.Columns, "loja_id, pedido_id", "df.groupBy({{x|scalaColumns}})" },
-        { "GROUP BY «loja_id, pedido_id»", Output.SparkSql, ParameterType.Columns, "loja_id, pedido_id", "GROUP BY {{x|plain}}" },
+        { "GROUP BY «loja_id, pedido_id»", Output.SparkSql, ParameterType.Columns, "loja_id, pedido_id", "GROUP BY {{x|sparkName}}" },
         { "GROUP BY «`loja_id`, `pedido_id`»", Output.SparkSql, ParameterType.Columns, "loja_id, pedido_id", "GROUP BY {{x|sparkColumns}}" },
         { "df.limit(«100»)", Output.PySpark, ParameterType.Integer, "100", "df.limit({{x|integer}})" },
         { "spark.read.parquet(\"«Files/vendas/2024»\")", Output.PySpark, ParameterType.Path, "Files/vendas/2024", "spark.read.parquet({{x|pyString}})" },
@@ -38,7 +38,7 @@ public sealed class ParametrizerTests
         { "df.withColumn(\"uf\", F.lit(\"«SP»\"))", Output.PySpark, ParameterType.Text, "SP", "df.withColumn(\"uf\", F.lit({{x|pyString}}))" },
         { "df.join(b, on=\"«loja_id»\")", Output.PySpark, ParameterType.Column, "loja_id", "df.join(b, on=\"{{x|plain}}\")" },
         { "spark.sql(\"SELECT 1 FROM t WHERE uf = '«SP»'\")", Output.PySpark, ParameterType.Text, "SP", "spark.sql(\"SELECT 1 FROM t WHERE uf = '{{x|plain}}'\")" },
-        { "spark.sql(\"SELECT 1 FROM «bronze.t»\")", Output.PySpark, ParameterType.Table, "bronze.t", "spark.sql(\"SELECT 1 FROM {{x|plain}}\")" },
+        { "spark.sql(\"SELECT 1 FROM «bronze.t»\")", Output.PySpark, ParameterType.Table, "bronze.t", "spark.sql(\"SELECT 1 FROM {{x|sparkName}}\")" },
         { "df = spark.table(\"«`bronze`.`vendas`»\")", Output.PySpark, ParameterType.Table, "bronze.vendas", "df = spark.table(\"{{x|sparkTable}}\")" },
         { "spark.sql(\"SELECT «`a`, `b`» FROM t\")", Output.Scala, ParameterType.Columns, "a, b", "spark.sql(\"SELECT {{x|sparkColumns}} FROM t\")" },
         { "SELECT 1 FROM «`loja`.`vendas`»", Output.Text, ParameterType.Table, "loja.vendas", "SELECT 1 FROM {{x|sparkTable}}" },
@@ -47,6 +47,49 @@ public sealed class ParametrizerTests
         { "x = \"«C:\\\\dados\\nfim»\"", Output.PySpark, ParameterType.Path, "C:\\\\dados\\nfim", "x = \"{{x|plain}}\"" },
         { "x = r\"«a''b!»\"", Output.PySpark, ParameterType.Text, "a''b!", "x = {{x|pyString}}" },
         { "x = f\"{a} «Em aberto!»\"", Output.PySpark, ParameterType.Text, "Em aberto!", "x = f\"{a} {{x|plain}}\"" },
+
+        // Textos em SQL são valores. Virar uma lista de colunas tiraria as aspas deles.
+        { "WHERE uf IN («'SP', 'RJ'»)", Output.SparkSql, ParameterType.Text, "'SP', 'RJ'", "WHERE uf IN ({{x|plain}})" },
+        { "WHERE uf IN ('«SP', 'RJ»')", Output.TSql, ParameterType.Text, "'SP', 'RJ'", "WHERE uf IN ({{x|plain}})" },
+        { "spark.sql(\"SELECT 1 FROM t WHERE uf IN («'SP', 'RJ'»)\")", Output.PySpark, ParameterType.Text, "'SP', 'RJ'", "spark.sql(\"SELECT 1 FROM t WHERE uf IN ({{x|plain}})\")" },
+        { "df.filter(\"uf IN («'SP', 'RJ'»)\")", Output.PySpark, ParameterType.Text, "'SP', 'RJ'", "df.filter(\"uf IN ({{x|plain}})\")" },
+        { "df.where(F.col(\"uf\").isin(«\"SP\", \"RJ\"»))", Output.PySpark, ParameterType.Text, "\"SP\", \"RJ\"", "df.where(F.col(\"uf\").isin({{x|plain}}))" },
+
+        // A vírgula das pontas fica no código.
+        { "df.groupBy(\n    «\"loja_id\",\n    \"pedido_id\",»\n)", Output.PySpark, ParameterType.Columns, "loja_id, pedido_id", "df.groupBy(\n    {{x|pyColumns}},\n)" },
+        { "SELECT «a, b,» c FROM t", Output.SparkSql, ParameterType.Columns, "a, b", "SELECT {{x|sparkName}}, c FROM t" },
+        { "SELECT a«, b, c» FROM t", Output.TSql, ParameterType.Columns, "b, c", "SELECT a, {{x|tsqlName}} FROM t" },
+
+        // Uma lista que mistura variável e texto não é uma lista de colunas.
+        { "df.select(«\"loja_id\", total, \"pedido_id\"»)", Output.PySpark, ParameterType.Text, "\"loja_id\", total, \"pedido_id\"", "df.select({{x|plain}})" },
+        { "df.select(«loja, pedido»)", Output.PySpark, ParameterType.Columns, "loja, pedido", "df.select({{x|plain}})" },
+        { "x = \"«a, b»\"", Output.PySpark, ParameterType.Columns, "a, b", "x = \"{{x|plain}}\"" },
+
+        // Entre aspas um número pode ser um código com zeros à esquerda.
+        { "df.where(F.col(\"cep\") == \"«59000»\")", Output.PySpark, ParameterType.Text, "59000", "df.where(F.col(\"cep\") == {{x|pyString}})" },
+        { "spark.read.parquet(\"Files/vendas/2024/«11»\")", Output.PySpark, ParameterType.Text, "11", "spark.read.parquet(\"Files/vendas/2024/{{x|plain}}\")" },
+        { "spark.sql(\"SELECT 1 FROM t LIMIT «100»\")", Output.Scala, ParameterType.Integer, "100", "spark.sql(\"SELECT 1 FROM t LIMIT {{x|integer}}\")" },
+
+        // Separadores guardam os espaços e a vírgula.
+        { "F.concat_ws(«\" - \"», \"a\", \"b\")", Output.PySpark, ParameterType.Text, " - ", "F.concat_ws({{x|pyString}}, \"a\", \"b\")" },
+        { "F.split(\"nome\", \"«,»\")", Output.PySpark, ParameterType.Text, ",", "F.split(\"nome\", {{x|pyString}})" },
+        { "F.to_date(\"data\", \"«dd/MM/yyyy»\")", Output.PySpark, ParameterType.Text, "dd/MM/yyyy", "F.to_date(\"data\", {{x|pyString}})" },
+
+        // Prefixos e aspas do Scala que o campo não sabe escrever de novo ficam como estão.
+        { "val m = s\"«Total em aberto»\"", Output.Scala, ParameterType.Text, "Total em aberto", "val m = s\"{{x|plain}}\"" },
+        { "val m = «raw\"C:/dados\"»", Output.Scala, ParameterType.Path, "C:/dados", "val m = raw\"{{x|plain}}\"" },
+        { "linha.split(«'|'»)", Output.Scala, ParameterType.Text, "|", "linha.split('{{x|plain}}')" },
+        { "val re = \"\"\"«\\\\d-x»\"\"\"", Output.Scala, ParameterType.Text, "\\\\d-x", "val re = \"\"\"{{x|plain}}\"\"\"" },
+
+        // Palavra da linguagem não é nome, e nome fora das aspas em Python é variável.
+        { "ORDER BY total «DESC»", Output.TSql, ParameterType.Text, "DESC", "ORDER BY total {{x|plain}}" },
+        { "SELECT «SUM»(total) FROM t", Output.SparkSql, ParameterType.Text, "SUM", "SELECT {{x|plain}}(total) FROM t" },
+        { "SELECT `«região»` FROM t", Output.SparkSql, ParameterType.Column, "região", "SELECT `{{x|plain}}` FROM t" },
+        { "SELECT [«user»] FROM t", Output.TSql, ParameterType.Text, "user", "SELECT [{{x|plain}}] FROM t" },
+        { "WHERE cidade = «N'São Paulo'»", Output.TSql, ParameterType.Text, "São Paulo", "WHERE cidade = N{{x|tsqlString}}" },
+        { "df.groupBy(\"«user»\")", Output.PySpark, ParameterType.Column, "user", "df.groupBy(\"{{x|plain}}\")" },
+        { "SELECT x FROM #«temp»", Output.TSql, ParameterType.Column, "temp", "SELECT x FROM #{{x|plain}}" },
+        { "SELECT x FROM bronze.«vendas»_2024", Output.SparkSql, ParameterType.Column, "vendas", "SELECT x FROM bronze.{{x|plain}}_2024" },
     };
 
     [Theory]
@@ -69,8 +112,8 @@ public sealed class ParametrizerTests
         var edits = Parametrizer.Extract(code, start, length, output, "x", type, everywhere: false);
         var result = Render(Parametrizer.Apply(code, edits), output, parameter, value);
 
-        // Aspas simples em Python viram duplas e o prefixo r sai. O texto representado é o mesmo.
-        Assert.Equal(code.Replace('\'', '"').Replace("r\"", "\"", StringComparison.Ordinal), result.Replace('\'', '"'));
+        // Aspas simples em Python viram duplas, o prefixo r sai e uma lista volta em uma linha. O sentido é o mesmo.
+        Assert.Equal(Regex.Replace(Regex.Replace(code, @"\br""", "\""), ",\\s+", ", ").Replace('\'', '"'), Regex.Replace(result, ",\\s+", ", ").Replace('\'', '"'));
         Assert.NotEqual("", expected);
 
         // Remover o campo devolve o mesmo código.
@@ -78,13 +121,118 @@ public sealed class ParametrizerTests
         Assert.Equal(result, Parametrizer.Apply(template, Parametrizer.Inline(template, parameter)));
     }
 
-    [Fact]
-    public void Lista_com_delimitador_em_so_parte_dos_nomes_fica_sem_delimitador()
+    /// <summary>Sem os colchetes, [user] viraria a função USER e [order] quebraria a consulta.</summary>
+    [Theory]
+    [InlineData("SELECT «`uf`, cidade» FROM t", Output.SparkSql, ParameterType.Columns, "uf, cidade", "SELECT `uf`, `cidade` FROM t")]
+    [InlineData("SELECT «[user], total» FROM t", Output.TSql, ParameterType.Columns, "user, total", "SELECT [user], [total] FROM t")]
+    [InlineData("SELECT 1 FROM «dbo.[order]»", Output.TSql, ParameterType.Table, "dbo.order", "SELECT 1 FROM [dbo].[order]")]
+    [InlineData("SELECT «\"user\", \"total\"» FROM t", Output.TSql, ParameterType.Columns, "user, total", "SELECT [user], [total] FROM t")]
+    public void Um_nome_delimitado_faz_todos_sairem_delimitados(string marked, Output output, ParameterType type, string value, string expected)
     {
-        var (code, start, length) = Selection("SELECT «`uf`, cidade» FROM t");
-        var template = Parametrizer.Apply(code, Parametrizer.Extract(code, start, length, Output.SparkSql, "x", ParameterType.Columns, everywhere: false));
-        Assert.Equal("SELECT {{x|plain}} FROM t", template);
-        Assert.Equal("uf, cidade", Parametrizer.ValueOf(code, start, length, ParameterType.Columns, Output.SparkSql));
+        var (code, start, length) = Selection(marked);
+        Assert.Equal((type, value), (Parametrizer.Suggest(code, start, length, output)!.Type, Parametrizer.ValueOf(code, start, length, type, output)));
+        var template = Parametrizer.Apply(code, Parametrizer.Extract(code, start, length, output, "x", type, everywhere: false));
+        Assert.Equal(expected, Render(template, output, new() { Id = "x", Label = "X", Type = type, Example = value }, value));
+    }
+
+    [Theory]
+    [InlineData("SELECT * FROM «bronze.vendas»", Output.SparkSql, "bronze.situação", "SELECT * FROM bronze.`situação`")]
+    [InlineData("SELECT * FROM «bronze.vendas»", Output.SparkSql, "prata.itens", "SELECT * FROM prata.itens")]
+    [InlineData("SELECT * FROM «dbo.vendas»", Output.TSql, "dbo.order", "SELECT * FROM dbo.[order]")]
+    [InlineData("SELECT «a, b» FROM t", Output.TSql, "user, total", "SELECT [user], total FROM t")]
+    [InlineData("df = spark.table(\"«bronze.vendas»\")", Output.PySpark, "bronze.situação", "df = spark.table(\"bronze.`situação`\")")]
+    [InlineData("df.write.saveAsTable(\"«vendas»\")", Output.Scala, "região", "df.write.saveAsTable(\"`região`\")")]
+    [InlineData("df = carregar(\"«bronze.vendas»\")", Output.PySpark, "bronze.situação", "df = carregar(\"bronze.situação\")")]
+    public void Nome_novo_so_ganha_delimitador_quando_precisa(string marked, Output output, string typed, string expected)
+    {
+        var (code, start, length) = Selection(marked);
+        var suggestion = Parametrizer.Suggest(code, start, length, output)!;
+        var template = Parametrizer.Apply(code, Parametrizer.Extract(code, start, length, output, "x", suggestion.Type, everywhere: false));
+        Assert.Equal(expected, Render(template, output, new() { Id = "x", Label = "X", Type = suggestion.Type, Example = suggestion.Value }, typed));
+    }
+
+    [Theory]
+    [InlineData("WHERE uf IN («'SP', 'RJ'»)", Output.SparkSql, "é um valor")]
+    [InlineData("df.select(«\"loja_id\", total»)", Output.PySpark, "mistura nomes e textos")]
+    [InlineData("x = Seq(«'a', 'b'»)", Output.Scala, "é um valor")]
+    [InlineData("colunas: «\"a\", \"b\"»", Output.Text, "é um valor")]
+    public void Lista_de_colunas_escolhida_a_mao_onde_nao_cabe_e_explicada(string marked, Output output, string expected)
+    {
+        var (code, start, length) = Selection(marked);
+        Assert.NotEqual(ParameterType.Columns, Parametrizer.Suggest(code, start, length, output)!.Type);
+        Assert.Contains(expected, Parametrizer.ExplainMismatch(code, start, length, ParameterType.Columns, output), StringComparison.Ordinal);
+        Assert.Null(Parametrizer.ExplainMismatch(code, start, length, ParameterType.Text, output));
+    }
+
+    [Fact]
+    public void Funcao_e_tipo_com_o_nome_da_coluna_nao_mudam_junto()
+    {
+        Assert.Equal("df.groupBy(\"uf\").count().orderBy(\"{{x|plain}}\")", ExtractAll("df.groupBy(\"uf\").count().orderBy(\"«count»\")", Output.PySpark));
+        Assert.Equal("F.col(\"{{x|plain}}\").cast(\"date\")", ExtractAll("F.col(\"«date»\").cast(\"date\")", Output.PySpark));
+        Assert.Equal("SELECT CAST({{x|sparkName}} AS date), max({{x|sparkName}}) FROM t", ExtractAll("SELECT CAST(«date» AS date), max(date) FROM t", Output.SparkSql));
+
+        static string ExtractAll(string marked, Output output)
+        {
+            var (code, start, length) = Selection(marked);
+            return Parametrizer.Apply(code, Parametrizer.Extract(code, start, length, output, "x", ParameterType.Column, everywhere: true));
+        }
+    }
+
+    /// <summary>O mesmo texto com escape pode ter outro valor em outro lugar. Só vale a ocorrência equivalente.</summary>
+    [Fact]
+    public void Outra_ocorrencia_so_muda_quando_guarda_o_mesmo_valor()
+    {
+        var (code, start, length) = Selection("a = \"«C:\\\\dados»\"\nb = \"C:\\\\dados\\\\novo\"\nc = \"C:\\\\dados\"");
+        var template = Parametrizer.Apply(code, Parametrizer.Extract(code, start, length, Output.PySpark, "x", ParameterType.Path, everywhere: true));
+        Assert.Equal("a = {{x|pyString}}\nb = \"C:\\\\dados\\\\novo\"\nc = {{x|pyString}}", template);
+    }
+
+    /// <summary>Um valor nunca fecha as aspas que o cercam, nem vira escape ou expressão.</summary>
+    [Theory]
+    [InlineData("df = spark.sql(\"SELECT 1 FROM t WHERE cidade = '«Natal»'\")", Output.PySpark, "Santa Bárbara d'Oeste", "aspa simples")]
+    [InlineData("df = spark.sql(\"SELECT 1 FROM t WHERE cidade = '«Natal»'\")", Output.PySpark, "5\" pol", "aspa dupla")]
+    [InlineData("df = spark.sql(\"SELECT 1 FROM t WHERE cidade = '«Natal»'\")", Output.PySpark, "a\\", "barra invertida")]
+    [InlineData("df = spark.sql(\"\"\"SELECT 1 FROM t WHERE cidade = '«Natal»'\"\"\")", Output.Scala, "d'água", "aspa simples")]
+    [InlineData("df = spark.sql(\"\"\"SELECT 1 FROM t WHERE cidade = '«Natal»'\"\"\")", Output.PySpark, "5\" pol", null)]
+    [InlineData("x = f\"{total} linhas em «São Paulo»\"", Output.PySpark, "lote {a}", "chave")]
+    [InlineData("x = f\"{total} linhas em «São Paulo»\"", Output.PySpark, "Natal", null)]
+    [InlineData("val m = s\"«Total em aberto»\"", Output.Scala, "Total em R$ 10", "cifrão")]
+    [InlineData("val m = raw\"«C:/dados»\"", Output.Scala, "C:\\novo", null)]
+    [InlineData("linha.split('«|»')", Output.Scala, ";;", "único caractere")]
+    [InlineData("linha.split('«|»')", Output.Scala, ";", null)]
+    [InlineData("WHERE x = 'Cidade: «Natal»'", Output.TSql, "d'Oeste", "aspa simples")]
+    [InlineData("WHERE x = 'Cidade: «Natal»'", Output.TSql, "C:\\novo", null)]
+    [InlineData("x = r\"C:\\«dados»\\x\"", Output.PySpark, "novo\\2024", null)]
+    [InlineData("x = r\"C:\\«dados»\"", Output.PySpark, "novo\\", "barra invertida")]
+    [InlineData("x = \"a\\tb «fim\\n»\"", Output.PySpark, "outro\\t", null)]
+    public void Valor_que_mudaria_o_codigo_ao_redor_e_recusado(string marked, Output output, string typed, string? expected)
+    {
+        var (code, start, length) = Selection(marked);
+        var value = Parametrizer.ValueOf(code, start, length, ParameterType.Text, output);
+        var template = Parametrizer.Apply(code, Parametrizer.Extract(code, start, length, output, "x", ParameterType.Text, everywhere: false));
+        Assert.Contains("|plain}}", template, StringComparison.Ordinal);
+
+        var parameter = new RecipeParameter { Id = "x", Label = "X", Type = ParameterType.Text, Example = value };
+        Assert.Equal(code, Render(template, output, parameter, value));
+        var result = Run(template, output, parameter, typed);
+        if (expected is null)
+        {
+            Assert.Equal(template.Replace("{{x|plain}}", typed, StringComparison.Ordinal), result.Code);
+        }
+        else
+        {
+            Assert.Contains(expected, Assert.Single(result.Issues).Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData("x = \"Olá «{{!nome|upper}}», veja\"")]
+    [InlineData("x = \"Olá {{!«nome»|upper}}, veja\"")]
+    [InlineData("x = «\"uf\" + \"a»b\"")]
+    public void Marcador_protegido_ou_texto_cortado_ao_meio_nao_vira_campo(string marked)
+    {
+        var (code, start, length) = Selection(marked);
+        Assert.Null(Parametrizer.Suggest(code, start, length, Output.PySpark));
     }
 
     [Fact]
@@ -94,7 +242,7 @@ public sealed class ParametrizerTests
         var start = Code.IndexOf("bronze.vendas", StringComparison.Ordinal);
         var edits = Parametrizer.Extract(Code, start, "bronze.vendas".Length, Output.PySpark, "tabela", ParameterType.Table, everywhere: true);
         Assert.Equal(
-            "a = spark.table(\"{{tabela|plain}}\")\nb = spark.table(\"bronze.vendas_2024\")\nc = spark.table(\"{{tabela|plain}}\")\nd = spark.table(\"lake.bronze.vendas\")",
+            "a = spark.table(\"{{tabela|sparkName}}\")\nb = spark.table(\"bronze.vendas_2024\")\nc = spark.table(\"{{tabela|sparkName}}\")\nd = spark.table(\"lake.bronze.vendas\")",
             Parametrizer.Apply(Code, edits));
         Assert.Equal(2, Parametrizer.Suggest(Code, start, "bronze.vendas".Length, Output.PySpark)!.Occurrences);
     }
@@ -183,6 +331,142 @@ public sealed class ParametrizerTests
         Assert.True(checkedCount > 2000, $"Só {checkedCount} trechos foram conferidos.");
     }
 
+    /// <summary>
+    /// Qualquer seleção que uma pessoa faria em código comum, com qualquer tipo. O resultado só pode diferir do
+    /// original em espaços entre itens, estilo das aspas e delimitadores, que não mudam o sentido.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Snippets))]
+    public void Selecao_livre_em_codigo_comum_nao_muda_o_sentido(Output output, string code)
+    {
+        var cuts = Regex.Matches(code, @"[\w$]+|[^\w\s]|\s+").SelectMany(m => new[] { m.Index, m.Index + m.Length }).Distinct().Order().ToList();
+        var checkedCount = 0;
+        for (var i = 0; i < cuts.Count; i++)
+        {
+            for (var j = i + 1; j < Math.Min(cuts.Count, i + 16); j++)
+            {
+                var (start, length) = (cuts[i], cuts[j] - cuts[i]);
+                if (Parametrizer.Suggest(code, start, length, output) is not { } suggestion)
+                {
+                    continue;
+                }
+
+                foreach (var type in Enum.GetValues<ParameterType>())
+                {
+                    var value = Parametrizer.ValueOf(code, start, length, type, output);
+                    var parameter = new RecipeParameter { Id = "x", Label = "X", Type = type, Example = value };
+                    if (Parametrizer.ExplainMismatch(code, start, length, type, output) is not null || ParameterReader.Read(parameter, value, Target.Generic).Value is null)
+                    {
+                        Assert.True(type != suggestion.Type, $"O palpite {type} não aceita “{code.Substring(start, length)}”.");
+                        continue;
+                    }
+
+                    foreach (var everywhere in new[] { false, true })
+                    {
+                        var template = Parametrizer.Apply(code, Parametrizer.Extract(code, start, length, output, "x", type, everywhere));
+                        var run = Run(template, output, parameter, value);
+                        Assert.True(run.IsValid, $"{type}, “{code.Substring(start, length)}”: {template}\n{string.Join(" ", run.Issues.Select(x => x.Message))}");
+                        var result = run.Code!;
+                        Assert.True(Canonical(result) == Canonical(code), $"{type}, “{code.Substring(start, length)}”:\n{template}\n{result}");
+                        checkedCount++;
+                    }
+                }
+            }
+        }
+
+        Assert.True(checkedCount > 300, $"Só {checkedCount} casos foram conferidos.");
+
+        string Canonical(string text)
+        {
+            text = text.Replace("r\"C:\\dados\\vendas\"", "\"C:\\\\dados\\\\vendas\"", StringComparison.Ordinal);
+
+            // Delimitar um nome que não precisava é equivalente. Perder o delimitador não é, então ele fica na comparação.
+            text = output == Output.TSql
+                ? Regex.Replace(text, @"(?<![\w\]\[])(dbo|vendas|total|lojas|loja_id|status|l|v)(?![\w\]])", "[$1]")
+                : Regex.Replace(text, @"(?<![\w`])(bronze|prata|vendas|lojas|total|loja_id)(?![\w`])", "`$1`");
+            text = Regex.Replace(text, @"\s+", "");
+            if (output is Output.PySpark or Output.SparkSql)
+            {
+                text = text.Replace('\'', '"').Replace("\"\"\"", "\"", StringComparison.Ordinal);
+            }
+
+            return text;
+        }
+    }
+
+    public static TheoryData<Output, string> Snippets => new()
+    {
+        {
+            Output.PySpark,
+            """
+            vendas = spark.table("bronze.vendas")
+            resumo = (
+                vendas
+                .where(F.col("status") == "aberto")
+                .where(F.col("uf").isin("SP", "RJ", "MG"))
+                .groupBy(
+                    "loja_id",
+                    "pedido_id",
+                )
+                .agg(F.sum("total").alias("total"), F.count("*").alias("count"))
+            )
+            """.ReplaceLineEndings("\n")
+        },
+        {
+            Output.PySpark,
+            """
+            caminho = r"C:\dados\vendas"
+            df = spark.read.option("header", True).option("sep", ";").csv('Files/vendas/2024/05')
+            df = df.withColumn("nome", F.concat_ws(" - ", "loja", 'filial'))
+            df = df.select("loja_id", total, "pedido_id")
+            """.ReplaceLineEndings("\n")
+        },
+        {
+            Output.PySpark,
+            """"
+            df = spark.sql(f"SELECT loja_id, total FROM bronze.vendas WHERE ano = {ano} AND uf = 'SP'")
+            df2 = spark.sql("""SELECT `loja_id`, `total` FROM `bronze`.`vendas` WHERE uf IN ('SP', 'RJ') LIMIT 10""")
+            """".ReplaceLineEndings("\n")
+        },
+        {
+            Output.SparkSql,
+            """
+            SELECT
+              loja_id,
+              `região`,
+              SUM(total) AS total
+            FROM bronze.vendas AS v
+            JOIN `prata`.`lojas` l ON v.loja_id = l.loja_id
+            WHERE v.status = 'aberto' AND l.uf IN ('SP', "RJ")
+              AND v.obs LIKE '%d\'água%' AND v.data >= DATE '2024-01-01'
+            GROUP BY loja_id, `região`
+            ORDER BY total DESC
+            """.ReplaceLineEndings("\n")
+        },
+        {
+            Output.TSql,
+            """
+            SELECT TOP (10) [user], total, [order], N'São Paulo' AS cidade
+            FROM [dbo].[vendas] AS v
+            INNER JOIN dbo.lojas AS l ON l.[loja_id] = v.[loja_id]
+            WHERE v.[status] = 'aberto' AND l.nome <> 'd''água' AND caminho = 'C:\dados\'
+            GROUP BY [user], total, [order]
+            """.ReplaceLineEndings("\n")
+        },
+        {
+            Output.Scala,
+            """"
+            val df = spark.read.parquet(s"Files/vendas/$ano")
+            val partes = linha.split('|')
+            val r = df.groupBy("loja_id", "pedido_id").agg(sum("total").as("total"))
+            val x = df.where($"status" === "aberto").select($"loja_id", $"total")
+            val re = "\\d+".r
+            val re2 = """\\d+/x""".r
+            val t = spark.table("`bronze`.`vendas`")
+            """".ReplaceLineEndings("\n")
+        },
+    };
+
     private static IEnumerable<(string Name, Output Output, string Code)> Samples()
     {
         foreach (var recipe in Repository.Catalog)
@@ -220,6 +504,13 @@ public sealed class ParametrizerTests
 
     private static string Render(string template, Output output, RecipeParameter parameter, string value)
     {
+        var result = Run(template, output, parameter, value);
+        Assert.True(result.IsValid, string.Join(" ", result.Issues.Select(i => i.Message)));
+        return result.Code!;
+    }
+
+    private static RenderResult Run(string template, Output output, RecipeParameter parameter, string value)
+    {
         var recipe = new Recipe
         {
             Id = "teste",
@@ -229,8 +520,6 @@ public sealed class ParametrizerTests
             Variants = [new() { Output = output, Targets = [Target.Generic], Body = Template.Parse(template) }],
         };
         Assert.Empty(RecipeReader.Validate(recipe));
-        var result = RecipeRenderer.Render(recipe, recipe.Variants[0], Target.Generic, new Dictionary<string, string> { ["x"] = value });
-        Assert.True(result.IsValid, string.Join(" ", result.Issues.Select(i => i.Message)));
-        return result.Code!;
+        return RecipeRenderer.Render(recipe, recipe.Variants[0], Target.Generic, new Dictionary<string, string> { ["x"] = value });
     }
 }
