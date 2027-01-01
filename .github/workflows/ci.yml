@@ -56,3 +56,31 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
+      - name: Preparar roteiro independente para o Windows Sandbox
+        shell: pwsh
+        run: |
+          $kit = 'artifacts/offline'
+          $entrada = "$kit/entrada"
+          $teste = "$entrada/teste"
+          dotnet publish tests/CodeCookbook.Acceptance -c Release -r win-x64 --self-contained true -p:ContinuousIntegrationBuild=true -p:DebugType=none -p:DebugSymbols=false -o $teste
+          if ($LASTEXITCODE -ne 0) { throw 'Não foi possível preparar o roteiro de aceitação.' }
+          New-Item -ItemType Directory -Path "$teste/docs/exemplos" -Force | Out-Null
+          Copy-Item CodeCookbook.slnx $teste
+          Copy-Item docs/exemplos/duplicadas.json "$teste/docs/exemplos/"
+          Copy-Item artifacts/CodeCookbook-win-x64.zip,artifacts/CodeCookbook-win-x64.zip.sha256 $entrada
+          Copy-Item scripts/sandbox/Abrir.ps1 $kit
+          Copy-Item scripts/sandbox/Testar.ps1 $entrada
+          Set-Content "$entrada/commit.txt" -Value $env:GITHUB_SHA -Encoding Ascii
+          $null = [scriptblock]::Create((Get-Content "$entrada/Testar.ps1" -Raw))
+          & "./$kit/Abrir.ps1" -SomenteGerar
+          $config = [xml](Get-Content "$kit/CodeCookbook.wsb" -Raw)
+          if ($config.Configuration.Networking -ne 'Disable') { throw 'O Sandbox exige rede desligada.' }
+      - name: Guardar kit para o ensaio offline
+        uses: actions/upload-artifact@v6
+        with:
+          name: Teste-offline-win-x64-${{ github.sha }}
+          path: |
+            artifacts/offline/Abrir.ps1
+            artifacts/offline/entrada/
+          if-no-files-found: error
+          retention-days: 14

@@ -242,13 +242,21 @@ internal sealed partial class CodeMap
 
     private static string[] Items(string text) => text.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
 
-    private static List<string> SplitNames(string text) => [.. Items(text).Select(Undelimited)];
+    private List<string> SplitNames(string text) => [.. Items(text).Select(Undelimited)];
 
     /// <summary>Retira o par de delimitadores de cada parte do nome. Uma aspa no meio do texto não é delimitador.</summary>
-    private static string Undelimited(string text) => string.Join('.', text.Split('.').Select(static part =>
+    private string Undelimited(string text) => string.Join('.', text.Split('.').Select(part =>
     {
         var name = part.Trim();
-        var closing = name.Length > 2 ? name[0] switch { '"' => '"', '\'' => '\'', '`' => '`', '[' => ']', _ => '\0' } : '\0';
+        // Em Python, dados[chave] é indexação. Os colchetes fazem parte da expressão.
+        var closing = name.Length > 2 ? name[0] switch
+        {
+            '"' => '"',
+            '\'' => '\'',
+            '`' => '`',
+            '[' when output is Output.TSql or Output.Text => ']',
+            _ => '\0',
+        } : '\0';
         return closing != '\0' && name[^1] == closing && name[1..^1].Trim().Length == name.Length - 2 ? name[1..^1] : name;
     }));
 

@@ -20,6 +20,17 @@ public sealed class ParametrizerTests
         Assert.Equal(ParameterType.Text, Parametrizer.Suggest(code, start, host.Length, Output.PySpark)!.Type);
     }
 
+    [Fact]
+    public void Colchetes_de_indice_em_Python_fazem_parte_do_trecho()
+    {
+        const string code = "dados[chave]";
+        var suggestion = Parametrizer.Suggest(code, 5, 7, Output.PySpark);
+        Assert.NotNull(suggestion);
+        Assert.Equal(ParameterType.Text, suggestion.Type);
+        Assert.Equal("[chave]", suggestion.Value);
+        Assert.Equal("chave", Parametrizer.ValueOf("[chave]", 0, 7, ParameterType.Column, Output.TSql));
+    }
+
     /// <summary>O trecho entre « e » é a seleção.</summary>
     public static TheoryData<string, Output, ParameterType, string, string> Cases => new()
     {
