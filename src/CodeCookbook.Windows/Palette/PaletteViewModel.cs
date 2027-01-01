@@ -62,11 +62,7 @@ public sealed class PaletteViewModel : ObservableObject
         EditRecipe = new(() => RequestEditor(Detail!.IsPersonal ? EditorIntent.Edit : EditorIntent.Duplicate), () => Detail is not null);
         DuplicateRecipe = new(() => RequestEditor(EditorIntent.Duplicate), () => Detail is not null);
         OpenPreferences = new(() => PreferencesRequested?.Invoke(this, EventArgs.Empty));
-        DismissNotice = new(() =>
-        {
-            Notice = null;
-            SearchFocusRequested?.Invoke(this, EventArgs.Empty);
-        });
+        DismissNotice = new(CloseNotice);
 
         response = library.Index.Search(Request());
         Refresh(keepSelection: false);
@@ -102,6 +98,9 @@ public sealed class PaletteViewModel : ObservableObject
     public ActionCommand OpenPreferences { get; }
 
     public ActionCommand DismissNotice { get; }
+
+    /// <summary>Último campo que recebeu o teclado.</summary>
+    public FieldViewModel? ActiveField { get; set; }
 
     // ---------------------------------------------------------------- busca
 
@@ -717,6 +716,20 @@ public sealed class PaletteViewModel : ObservableObject
         if (!saved.Saved)
         {
             Status = new($"Vale até fechar o aplicativo. {saved.Message}", StatusKind.Problem);
+        }
+    }
+
+    /// <summary>Dispensar o aviso devolve o teclado para onde a pessoa estava: a revisão, o campo ou a busca.</summary>
+    private void CloseNotice()
+    {
+        Notice = null;
+        if (IsReviewing || IsAdjusting)
+        {
+            FieldFocusRequested?.Invoke(this, IsReviewing ? null : Detail?.Fields.FirstOrDefault(f => ReferenceEquals(f, ActiveField)) ?? Detail?.Fields.FirstOrDefault());
+        }
+        else
+        {
+            SearchFocusRequested?.Invoke(this, EventArgs.Empty);
         }
     }
 

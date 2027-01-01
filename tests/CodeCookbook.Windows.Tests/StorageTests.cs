@@ -135,6 +135,7 @@ public sealed class StorageTests : IDisposable
             var refused = blocked.SetFavorite("window.latest", true);
             Assert.False(refused.Saved);
             Assert.Contains("continua bloqueado", refused.Message, StringComparison.Ordinal);
+            Assert.False(blocked.Save(blocked.Settings with { Theme = ThemeChoice.Dark }).Saved);
         }
 
         Assert.True(blocked.SetFavorite("join.missing", true).Saved);
@@ -145,7 +146,7 @@ public sealed class StorageTests : IDisposable
         Assert.Empty(after.Issues);
         Assert.Equal(["join.missing", "window.latest", "agg.top", "table.read"], after.Favorites);
         Assert.Equal(["spark.version", "agg.daily"], after.Recent);
-        Assert.Equal((ThemeChoice.Light, "Ctrl+Shift+F11", false), (after.Settings.Theme, after.Settings.Hotkey, after.Settings.HideWhenInactive));
+        Assert.Equal((ThemeChoice.Dark, "Ctrl+Shift+F11", false), (after.Settings.Theme, after.Settings.Hotkey, after.Settings.HideWhenInactive));
 
         FileStream Lock(string name) => new(Path.Combine(app.Data, name), FileMode.Open, FileAccess.Read, FileShare.None);
     }

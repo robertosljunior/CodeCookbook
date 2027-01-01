@@ -211,6 +211,42 @@ public sealed class PaletteWindowTests : IDisposable
     });
 
     [Fact]
+    public void Fechar_o_aviso_devolve_o_teclado_ao_campo_ou_a_revisao() => Run((session, window) =>
+    {
+        session.Search("merge");
+        _ = session.Palette.UseSelectionAsync();
+        Settle(window);
+        var box = Descendants<TextBox>(window.FieldScroller).ElementAt(1);
+        box.Focus();
+        Dismiss();
+        Assert.Same(box, FocusManager.GetFocusedElement(window));
+
+        foreach (var (id, value) in new[] { ("origem", "stg.pedidos"), ("destino", "curado.pedidos"), ("chaves", "loja_id"), ("atualizar", "status") })
+        {
+            session.Fill(id, value);
+        }
+
+        session.Palette.Primary.Execute(null);
+        Settle(window);
+        Assert.True(session.Palette.IsReviewing);
+        Dismiss();
+        Assert.True(session.Palette.IsReviewing);
+        Assert.Same(window.PrimaryAction, FocusManager.GetFocusedElement(window));
+
+        void Dismiss()
+        {
+            session.Palette.Notice = new("Aviso", "Detalhe");
+            Settle(window);
+            var close = Descendants<Button>(window.NoticeArea).Single(b => ReferenceEquals(b.Command, session.Palette.DismissNotice));
+            close.Focus();
+            Assert.Same(close, FocusManager.GetFocusedElement(window));
+            close.Command.Execute(null);
+            Settle(window);
+            Assert.Null(session.Palette.Notice);
+        }
+    });
+
+    [Fact]
     public void Codigo_maior_que_a_area_e_rolado_pelo_teclado_e_o_rodape_explica() => Run((session, window) =>
     {
         (window.Width, window.Height) = (894, 456);

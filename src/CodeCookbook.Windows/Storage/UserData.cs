@@ -62,9 +62,10 @@ public sealed class UserData
         ArgumentNullException.ThrowIfNull(settings);
         if (IsUnread(SettingsPath))
         {
-            // Só o que a pessoa mudou agora prevalece. O resto volta a ser o que estava gravado.
-            var (inUse, stored) = (Settings, ReadSettings());
-            settings = IsUnread(SettingsPath) ? settings : Merge(stored, inUse, settings);
+            // Sem ler o arquivo, o aplicativo começou com os valores iniciais. O que difere deles foi escolhido desde
+            // então, mesmo que uma gravação já tenha falhado, e prevalece. O resto volta a ser o que estava gravado.
+            var stored = ReadSettings();
+            settings = IsUnread(SettingsPath) ? settings : Merge(stored, new Settings(), settings);
         }
 
         Settings = settings;

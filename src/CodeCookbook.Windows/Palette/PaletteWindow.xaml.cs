@@ -342,7 +342,11 @@ public partial class PaletteWindow : Window
 
     private void OnBackClick(object sender, RoutedEventArgs e) => viewModel.FocusSearch();
 
-    private void OnFieldEntered(object sender, KeyboardFocusChangedEventArgs e) => viewModel.IsAdjusting = true;
+    private void OnFieldEntered(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        viewModel.IsAdjusting = true;
+        viewModel.ActiveField = (sender as FrameworkElement)?.DataContext as FieldViewModel;
+    }
 
     private void OnFieldLeft(object sender, KeyboardFocusChangedEventArgs e) =>
         ((sender as FrameworkElement)?.DataContext as FieldViewModel)?.Leave();

@@ -234,6 +234,40 @@ public sealed class PaletteFlowTests : IDisposable
         Assert.Equal((2, null), (focused, Palette.Notice));
     }
 
+    [Fact]
+    public async Task Dispensar_o_aviso_nao_tira_a_pessoa_do_campo_nem_da_revisao()
+    {
+        session.Search("merge");
+        await Palette.UseSelectionAsync();
+        Assert.True(Palette.IsAdjusting);
+        Palette.ActiveField = Palette.Detail!.Fields.ElementAt(1);
+
+        var requested = new List<FieldViewModel?>();
+        Palette.FieldFocusRequested += (_, field) => requested.Add(field);
+        Palette.SearchFocusRequested += (_, _) => Assert.Fail("O teclado não pode ir para a busca.");
+        Dismiss();
+        Assert.Same(Palette.Detail.Fields.ElementAt(1), Assert.Single(requested));
+
+        foreach (var (id, value) in new[] { ("origem", "stg.pedidos"), ("destino", "curado.pedidos"), ("chaves", "loja_id"), ("atualizar", "status") })
+        {
+            Palette.Detail.Fields.Single(f => f.Id == id).Text = value;
+        }
+
+        await Palette.RunPrimaryAsync();
+        Assert.True(Palette.IsReviewing);
+        requested.Clear();
+        Dismiss();
+        Assert.Null(Assert.Single(requested));
+        Assert.True(Palette.IsReviewing);
+
+        void Dismiss()
+        {
+            Palette.Notice = new("Aviso", "Detalhe");
+            Palette.DismissNotice.Execute(null);
+            Assert.Null(Palette.Notice);
+        }
+    }
+
     [Theory]
     [InlineData("databricks tsql duplicadas", "Remover Databricks")]
     [InlineData("warehouse pyspark duplicadas", "Remover PySpark")]
