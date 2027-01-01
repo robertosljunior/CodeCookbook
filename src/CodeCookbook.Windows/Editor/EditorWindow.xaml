@@ -1,0 +1,253 @@
+<Window x:Class="CodeCookbook.Windows.Editor.EditorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:c="clr-namespace:CodeCookbook.Windows.Controls"
+        Title="{Binding WindowTitle, StringFormat={}{0} · CodeCookbook}" AutomationProperties.AutomationId="Editor"
+        Width="940" Height="680" MinWidth="560" MinHeight="320" WindowStartupLocation="Manual"
+        Background="{DynamicResource WindowBrush}" Foreground="{DynamicResource TextBrush}"
+        FontFamily="{StaticResource TextFont}" FontSize="{StaticResource FontBody}" UseLayoutRounding="True" SnapsToDevicePixels="True">
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+
+    <ScrollViewer x:Name="Page" VerticalScrollBarVisibility="Auto" Focusable="False">
+      <Grid Margin="24,18,20,14" MinHeight="{Binding ViewportHeight, ElementName=Page, Converter={StaticResource FillHeight}, ConverterParameter=32}">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" MinHeight="190" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Título -->
+        <StackPanel>
+          <TextBlock Text="{Binding OriginNote}" Style="{StaticResource Body}" Margin="0,0,0,10" Visibility="{Binding OriginNote, Converter={StaticResource TextVisibility}}" />
+          <TextBlock Text="Título" Style="{StaticResource SectionTitle}" Margin="1,0,0,4" />
+          <TextBox x:Name="TitleBox" TabIndex="0" Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}" FontSize="15" MaxLength="120" c:Field.Hint="ex.: Contar por filial"
+                   c:Field.HasProblem="{Binding TitleProblem, Converter={StaticResource HasText}}" AutomationProperties.AutomationId="Editor.Titulo" AutomationProperties.Name="Título, obrigatório" />
+          <c:LiveText Text="{Binding TitleProblem}" Style="{StaticResource Problem}" />
+        </StackPanel>
+
+        <!-- Linguagem -->
+        <DockPanel Grid.Row="1" Margin="0,14,0,0">
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom">
+            <Button Content="Remover versão" Command="{Binding RemoveVariant}" Style="{StaticResource LinkButton}" Visibility="{Binding HasSeveralVariants, Converter={StaticResource BoolToVisibility}}"
+                    AutomationProperties.AutomationId="Editor.RemoverVersao" ToolTip="Remove só o código desta linguagem" />
+            <Button x:Name="AddLanguage" Content="Adicionar versão" Click="OnAddLanguage" Style="{StaticResource LinkButton}" Visibility="{Binding CanAddVariant, Converter={StaticResource BoolToVisibility}}"
+                    AutomationProperties.AutomationId="Editor.AdicionarVersao" ToolTip="A mesma tarefa em outra linguagem" />
+          </StackPanel>
+          <StackPanel>
+            <TextBlock Text="Linguagem" Style="{StaticResource SectionTitle}" Margin="1,0,0,4" />
+            <ItemsControl ItemsSource="{Binding Languages}" Focusable="False" KeyboardNavigation.TabIndex="1" KeyboardNavigation.TabNavigation="Once" KeyboardNavigation.DirectionalNavigation="Cycle"
+                          AutomationProperties.AutomationId="Editor.Linguagens" AutomationProperties.Name="Linguagem">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <WrapPanel />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <RadioButton Content="{Binding Label}" IsChecked="{Binding IsSelected}" Style="{StaticResource TabButton}" Margin="0,0,2,0" AutomationProperties.AutomationId="{Binding Label, StringFormat=Editor.Linguagem.{0}}" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </DockPanel>
+
+        <!-- Código e resultado. Um código longo rola dentro da caixa, para o botão abaixo dela nunca sair da tela. -->
+        <Grid Grid.Row="2" Margin="0,12,0,0" MaxHeight="{Binding ViewportHeight, ElementName=Page, Converter={StaticResource FillHeight}, ConverterParameter=236|190}">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition x:Name="ResultColumn" Width="0" />
+          </Grid.ColumnDefinitions>
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Top" Text="Código" Style="{StaticResource SectionTitle}" Margin="1,0,0,4" />
+            <c:LiveText DockPanel.Dock="Bottom" Text="{Binding CodeProblem}" Style="{StaticResource Problem}" />
+            <Grid>
+              <TextBox x:Name="CodeBox" TabIndex="2" Text="{Binding Code, UpdateSourceTrigger=PropertyChanged}" FontFamily="{StaticResource CodeFont}" FontSize="13" AcceptsReturn="True" TextWrapping="NoWrap"
+                       VerticalContentAlignment="Stretch" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Padding="11,9" c:Field.Hint="Cole ou digite o código. Ele é guardado exatamente como está."
+                       c:Field.HasProblem="{Binding CodeProblem, Converter={StaticResource HasText}}" SelectionChanged="OnCodeSelectionChanged"
+                       Visibility="{Binding IsEditable, Converter={StaticResource BoolToVisibility}}"
+                       AutomationProperties.AutomationId="Editor.Codigo" AutomationProperties.Name="Código, obrigatório" />
+              <Border Background="{DynamicResource PanelBrush}" CornerRadius="8" Padding="18" Visibility="{Binding IsEditable, Converter={StaticResource InverseVisibility}}">
+                <TextBlock Text="{Binding DerivedNote}" Style="{StaticResource Body}" VerticalAlignment="Center" TextAlignment="Center" />
+              </Border>
+            </Grid>
+          </DockPanel>
+          <DockPanel x:Name="ResultPane" Grid.Column="1" Margin="14,0,0,0">
+            <TextBlock DockPanel.Dock="Top" Text="Resultado com os exemplos" Style="{StaticResource SectionTitle}" Margin="1,0,0,4" />
+            <Border Background="{DynamicResource CodeBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="7" Padding="12,10,6,8">
+              <c:CodeView Preview="{Binding Preview}" FontSize="12.5" IsTabStop="False" AutomationProperties.AutomationId="Editor.Resultado" AutomationProperties.Name="Resultado com os exemplos" />
+            </Border>
+          </DockPanel>
+        </Grid>
+
+        <!-- Transformar em parâmetro -->
+        <StackPanel Grid.Row="3" Margin="0,10,0,0" Visibility="{Binding IsEditable, Converter={StaticResource BoolToVisibility}}">
+          <DockPanel Visibility="{Binding NewParameter, Converter={StaticResource TextVisibility}, ConverterParameter=inverse}">
+            <Button x:Name="Parametrize" TabIndex="3" Command="{Binding ParametrizeCommand}" Style="{StaticResource OutlineButton}" Padding="10,5" ToolTip="Ctrl + P" AutomationProperties.AutomationId="Editor.Parametrizar">
+              <StackPanel Orientation="Horizontal">
+                <c:Icon Data="{StaticResource IconBraces}" Width="15" Height="15" Margin="0,0,7,0" />
+                <TextBlock Text="Transformar em parâmetro" />
+              </StackPanel>
+            </Button>
+            <TextBlock Text="{Binding SelectionHint}" Style="{StaticResource Caption}" Margin="12,0,0,0" TextTrimming="CharacterEllipsis" AutomationProperties.AutomationId="Editor.DicaSelecao" />
+          </DockPanel>
+
+          <Border x:Name="ParameterPanel" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="10" Padding="16,12"
+                  Visibility="{Binding NewParameter, Converter={StaticResource TextVisibility}}" AutomationProperties.AutomationId="Editor.NovoCampo">
+            <StackPanel>
+              <WrapPanel>
+                <StackPanel Margin="0,0,20,8" Width="220">
+                  <TextBlock Text="Nome do campo" Style="{StaticResource SectionTitle}" Margin="1,0,0,4" />
+                  <TextBox x:Name="ParameterName" Text="{Binding NewParameter.Label, UpdateSourceTrigger=PropertyChanged}" MaxLength="40" AutomationProperties.AutomationId="Editor.NomeCampo" AutomationProperties.Name="Nome do campo" />
+                </StackPanel>
+                <StackPanel Margin="0,0,0,8">
+                  <TextBlock Text="O que ele recebe" Style="{StaticResource SectionTitle}" Margin="1,0,0,4" />
+                  <ItemsControl ItemsSource="{Binding NewParameter.Types}" Focusable="False" KeyboardNavigation.TabNavigation="Once" KeyboardNavigation.DirectionalNavigation="Cycle">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate>
+                        <WrapPanel />
+                      </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <RadioButton Content="{Binding Label}" IsChecked="{Binding IsSelected}" Style="{StaticResource TabButton}" AutomationProperties.AutomationId="{Binding Label, StringFormat=Editor.Tipo.{0}}" />
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </WrapPanel>
+              <CheckBox Content="{Binding NewParameter.EverywhereLabel}" IsChecked="{Binding NewParameter.Everywhere}" Style="{StaticResource CheckRow}" Margin="0,0,0,6"
+                        Visibility="{Binding NewParameter.HasOthers, Converter={StaticResource BoolToVisibility}}" AutomationProperties.AutomationId="Editor.TrocarTodas" />
+              <TextBlock Text="{Binding NewParameterNote}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="1,0,0,6" Visibility="{Binding NewParameterNote, Converter={StaticResource TextVisibility}}" AutomationProperties.AutomationId="Editor.NotaAspas" />
+              <c:LiveText Text="{Binding NewParameterProblem}" Style="{StaticResource Problem}" Margin="1,0,0,6" />
+              <StackPanel Orientation="Horizontal">
+                <Button Content="Criar campo" Command="{Binding ConfirmParameter}" Style="{StaticResource PrimaryButton}" Padding="13,5" AutomationProperties.AutomationId="Editor.CriarCampo" />
+                <Button Content="Cancelar" Command="{Binding CancelParameter}" Style="{StaticResource GhostButton}" Padding="13,5" Margin="6,0,0,0" AutomationProperties.AutomationId="Editor.CancelarCampo" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+
+          <!-- Campos criados -->
+          <ItemsControl ItemsSource="{Binding Parameters}" Focusable="False" Margin="0,10,0,0" Visibility="{Binding HasParameters, Converter={StaticResource BoolToVisibility}}" AutomationProperties.AutomationId="Editor.Campos">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <WrapPanel />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Border x:Name="Card" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="8" Padding="8,5,4,5" Margin="0,0,8,8">
+                  <StackPanel Orientation="Horizontal">
+                    <TextBox Text="{Binding Label, UpdateSourceTrigger=PropertyChanged}" MinWidth="90" MaxWidth="180" MinHeight="28" Padding="6,3" FontSize="13" MaxLength="40"
+                             AutomationProperties.Name="{Binding Label, StringFormat=Nome do campo {0}}" />
+                    <StackPanel Margin="9,0,4,0" VerticalAlignment="Center">
+                      <TextBlock x:Name="TypeText" Text="{Binding TypeLabel}" FontSize="11" Foreground="{DynamicResource FaintBrush}" />
+                      <TextBlock Text="{Binding Example}" FontFamily="{StaticResource CodeFont}" FontSize="12" MaxWidth="210" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource MutedBrush}" />
+                    </StackPanel>
+                    <Button Command="{Binding Remove}" Style="{StaticResource IconButton}" Width="26" Height="26" ToolTip="Remover e devolver o texto original ao código" AutomationProperties.Name="{Binding RemoveName}">
+                      <c:Icon Data="{StaticResource IconClose}" Width="13" Height="13" />
+                    </Button>
+                  </StackPanel>
+                </Border>
+                <DataTemplate.Triggers>
+                  <DataTrigger Binding="{Binding IsUsed}" Value="False">
+                    <Setter TargetName="TypeText" Property="Text" Value="Fora do código, não será salvo" />
+                    <Setter TargetName="TypeText" Property="Foreground" Value="{DynamicResource WarningBrush}" />
+                  </DataTrigger>
+                </DataTemplate.Triggers>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+
+        <!-- Opcionais -->
+        <ToggleButton Grid.Row="4" IsChecked="{Binding ShowDetails}" Style="{StaticResource ExpanderButton}" Content="Detalhes opcionais" HorizontalAlignment="Left" Margin="-6,8,0,0" AutomationProperties.AutomationId="Editor.Detalhes" />
+        <Grid Grid.Row="5" Margin="0,8,0,0" Visibility="{Binding ShowDetails, Converter={StaticResource BoolToVisibility}}">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="20" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <StackPanel>
+            <TextBlock Text="Outros termos de busca" Style="{StaticResource SectionTitle}" Margin="1,0,0,4" />
+            <TextBox Text="{Binding Aliases, UpdateSourceTrigger=PropertyChanged}" c:Field.Hint="ex.: total por loja, count por filial" AutomationProperties.AutomationId="Editor.Termos" AutomationProperties.Name="Outros termos de busca, separados por vírgula" />
+            <TextBlock Text="Resumo" Style="{StaticResource SectionTitle}" Margin="1,12,0,4" />
+            <TextBox Text="{Binding Summary, UpdateSourceTrigger=PropertyChanged}" c:Field.Hint="O que esta receita resolve" AutomationProperties.AutomationId="Editor.Resumo" AutomationProperties.Name="Resumo" />
+            <StackPanel Visibility="{Binding Targets.Count, Converter={StaticResource CountVisibility}}">
+              <TextBlock Text="Onde esta versão roda" Style="{StaticResource SectionTitle}" Margin="1,12,0,4" />
+              <ItemsControl ItemsSource="{Binding Targets}" Focusable="False">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <CheckBox Content="{Binding Label}" IsChecked="{Binding IsSelected}" Style="{StaticResource CheckRow}" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </StackPanel>
+          <StackPanel Grid.Column="2">
+            <TextBlock Text="Tags" Style="{StaticResource SectionTitle}" Margin="1,0,0,4" />
+            <TextBox Text="{Binding Tags, UpdateSourceTrigger=PropertyChanged}" c:Field.Hint="ex.: vendas, auditoria" AutomationProperties.AutomationId="Editor.Tags" AutomationProperties.Name="Tags, separadas por vírgula" />
+            <TextBlock Text="Assunto" Style="{StaticResource SectionTitle}" Margin="1,12,0,4" />
+            <TextBox Text="{Binding Category, UpdateSourceTrigger=PropertyChanged}" c:Field.Hint="ex.: qualidade" AutomationProperties.AutomationId="Editor.Assunto" AutomationProperties.Name="Assunto" />
+            <TextBlock Text="Efeito nos dados" Style="{StaticResource SectionTitle}" Margin="1,12,0,4" />
+            <ItemsControl ItemsSource="{Binding Effects}" Focusable="False" KeyboardNavigation.TabNavigation="Once" KeyboardNavigation.DirectionalNavigation="Cycle">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <RadioButton Content="{Binding Label}" IsChecked="{Binding IsSelected}" Style="{StaticResource RadioRow}" AutomationProperties.AutomationId="{Binding Label, StringFormat=Editor.Efeito.{0}}" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Grid>
+      </Grid>
+    </ScrollViewer>
+
+    <!-- Rodapé -->
+    <Border Grid.Row="1" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="18,10">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+          <Button Content="Cancelar" Command="{Binding CancelCommand}" Style="{StaticResource GhostButton}" Margin="0,0,8,0" AutomationProperties.AutomationId="Editor.Cancelar" />
+          <Button Command="{Binding SaveCommand}" Style="{StaticResource PrimaryButton}" AutomationProperties.AutomationId="Editor.Salvar" AutomationProperties.Name="Salvar receita">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="Salvar" />
+              <TextBlock Text="Ctrl + S" FontWeight="Normal" FontSize="{StaticResource FontCaption}" Margin="10,1,0,0" Opacity="0.85" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+        <Button DockPanel.Dock="Left" Command="{Binding DeleteCommand}" Style="{StaticResource GhostButton}" Foreground="{DynamicResource DangerBrush}" Visibility="{Binding IsExisting, Converter={StaticResource BoolToVisibility}}"
+                AutomationProperties.AutomationId="Editor.Excluir" AutomationProperties.Name="Excluir receita">
+          <StackPanel Orientation="Horizontal">
+            <c:Icon Data="{StaticResource IconTrash}" Width="15" Height="15" Margin="0,0,7,0" />
+            <TextBlock Text="Excluir" />
+          </StackPanel>
+        </Button>
+        <c:LiveText Text="{Binding Status}" Foreground="{DynamicResource DangerBrush}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="8,0,16,0" AutomationProperties.LiveSetting="Assertive" AutomationProperties.AutomationId="Editor.Situacao" />
+      </DockPanel>
+    </Border>
+
+    <!-- Pergunta -->
+    <Grid x:Name="QuestionLayer" Grid.RowSpan="2" Visibility="{Binding Question, Converter={StaticResource TextVisibility}}" KeyboardNavigation.TabNavigation="Cycle" IsVisibleChanged="OnQuestionChanged">
+      <Border Background="{DynamicResource WindowBrush}" Opacity="0.78" />
+      <Border Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="12" Padding="24,20" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="440" Margin="20" AutomationProperties.AutomationId="Editor.Pergunta">
+        <StackPanel>
+          <TextBlock Text="{Binding Question.Title}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
+          <TextBlock Text="{Binding Question.Message}" Style="{StaticResource Body}" Margin="0,7,0,18" />
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button x:Name="QuestionDismiss" Content="Voltar" Command="{Binding Question.Dismiss}" Style="{StaticResource GhostButton}" AutomationProperties.AutomationId="Editor.Pergunta.Voltar" />
+            <Button Content="{Binding Question.AlternativeLabel}" Command="{Binding Question.Alternative}" Style="{StaticResource OutlineButton}" Margin="6,0,0,0"
+                    Visibility="{Binding Question.AlternativeLabel, Converter={StaticResource TextVisibility}}" AutomationProperties.AutomationId="Editor.Pergunta.Alternativa" />
+            <Button x:Name="QuestionConfirm" Content="{Binding Question.ConfirmLabel}" Command="{Binding Question.Confirm}" Style="{StaticResource PrimaryButton}" Margin="6,0,0,0" AutomationProperties.AutomationId="Editor.Pergunta.Confirmar" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <c:MenuLayer x:Name="Menu" Grid.RowSpan="2" />
+  </Grid>
+</Window>

@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 1,
+  "id": "quality.nulls",
+  "revision": 1,
+  "title": "Contar nulos por coluna",
+  "summary": "Mostra quantos nulos há em cada coluna informada. Texto vazio não conta como nulo.",
+  "category": "qualidade",
+  "aliases": [
+    "contar nulos",
+    "nulos",
+    "null count",
+    "isnull",
+    "valores nulos",
+    "valores ausentes",
+    "colunas vazias",
+    "missing values",
+    "campos em branco",
+    "preenchimento das colunas",
+    "check nulls",
+    "dados faltantes",
+    "missing data"
+  ],
+  "tags": [
+    "qualidade",
+    "nulo",
+    "completude"
+  ],
+  "effect": "read",
+  "parameters": [
+    {
+      "id": "tabela",
+      "label": "Tabela",
+      "type": "table",
+      "required": true,
+      "example": "bronze.pedidos"
+    },
+    {
+      "id": "colunas",
+      "label": "Colunas",
+      "type": "columns",
+      "required": true,
+      "example": "status, total"
+    }
+  ],
+  "variants": [
+    {
+      "output": "pyspark",
+      "targets": [
+        "fabric.notebook",
+        "databricks.notebook"
+      ],
+      "template": "from pyspark.sql import functions as F\n\ncolunas = [{{colunas|pyColumns}}]\n\nnulos = spark.table({{tabela|sparkTablePy}}).select(\n    *[F.count(F.when(F.col(c).isNull(), 1)).alias(c) for c in colunas]\n)",
+      "note": "NaN não conta como nulo."
+    },
+    {
+      "output": "spark-sql",
+      "targets": [
+        "fabric.notebook",
+        "databricks.notebook"
+      ],
+      "template": "SELECT\n  {{colunas|sparkNullCounts}}\nFROM {{tabela|sparkTable}}",
+      "note": "NaN não conta como nulo."
+    },
+    {
+      "output": "tsql",
+      "targets": [
+        "fabric.warehouse",
+        "fabric.endpoint"
+      ],
+      "template": "SELECT\n  {{colunas|tsqlNullCounts}}\nFROM {{tabela|tsqlTable}}",
+      "note": "O editor pode avisar que houve nulos no agregado. A contagem está certa."
+    }
+  ],
+  "checks": [
+    {
+      "input": {
+        "tabela": "bronze.pedidos",
+        "colunas": "status, total"
+      },
+      "expect": {
+        "pyspark": "from pyspark.sql import functions as F\n\ncolunas = [\"status\", \"total\"]\n\nnulos = spark.table(\"`bronze`.`pedidos`\").select(\n    *[F.count(F.when(F.col(c).isNull(), 1)).alias(c) for c in colunas]\n)",
+        "spark-sql": "SELECT\n  COUNT(CASE WHEN `status` IS NULL THEN 1 END) AS `status`,\n  COUNT(CASE WHEN `total` IS NULL THEN 1 END) AS `total`\nFROM `bronze`.`pedidos`",
+        "tsql": "SELECT\n  COUNT_BIG(CASE WHEN [status] IS NULL THEN 1 END) AS [status],\n  COUNT_BIG(CASE WHEN [total] IS NULL THEN 1 END) AS [total]\nFROM [bronze].[pedidos]"
+      }
+    }
+  ],
+  "reject": [
+    {
+      "tabela": "bronze.pedidos",
+      "colunas": ""
+    },
+    {
+      "tabela": "bronze.pedidos",
+      "colunas": "*"
+    },
+    {
+      "tabela": "bronze.pedidos",
+      "colunas": "status, Status"
+    },
+    {
+      "tabela": "bronze.pedidos",
+      "colunas": "p.status"
+    },
+    {
+      "tabela": "bronze.pedidos",
+      "colunas": "status total"
+    }
+  ]
+}

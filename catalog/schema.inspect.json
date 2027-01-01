@@ -1,0 +1,87 @@
+{
+  "schemaVersion": 1,
+  "id": "schema.inspect",
+  "revision": 1,
+  "title": "Ver o esquema de uma tabela",
+  "summary": "Mostra os nomes e os tipos das colunas.",
+  "category": "exploração",
+  "aliases": [
+    "printSchema",
+    "schema",
+    "tipos das colunas",
+    "estrutura tabela",
+    "colunas da tabela",
+    "describe table",
+    "data types",
+    "listar colunas",
+    "nomes das colunas",
+    "campos da tabela",
+    "dicionário de dados",
+    "list columns",
+    "column names"
+  ],
+  "tags": [
+    "metadados",
+    "tipos"
+  ],
+  "effect": "read",
+  "parameters": [
+    {
+      "id": "tabela",
+      "label": "Tabela",
+      "type": "table",
+      "required": true,
+      "example": "bronze.pedidos"
+    }
+  ],
+  "variants": [
+    {
+      "output": "pyspark",
+      "targets": [
+        "fabric.notebook",
+        "databricks.notebook"
+      ],
+      "template": "spark.table({{tabela|sparkTablePy}}).printSchema()"
+    },
+    {
+      "output": "scala",
+      "targets": [
+        "fabric.notebook",
+        "databricks.notebook"
+      ],
+      "template": "spark.table({{tabela|sparkTableScala}}).printSchema()"
+    },
+    {
+      "output": "spark-sql",
+      "targets": [
+        "fabric.notebook",
+        "databricks.notebook"
+      ],
+      "template": "DESCRIBE TABLE {{tabela|sparkTable}}",
+      "note": "Não informa se a coluna aceita nulos. PySpark informa."
+    }
+  ],
+  "checks": [
+    {
+      "input": {
+        "tabela": "bronze.pedidos"
+      },
+      "expect": {
+        "pyspark": "spark.table(\"`bronze`.`pedidos`\").printSchema()",
+        "scala": "spark.table(\"`bronze`.`pedidos`\").printSchema()",
+        "spark-sql": "DESCRIBE TABLE `bronze`.`pedidos`"
+      }
+    }
+  ],
+  "reject": [
+    {
+      "tabela": ""
+    },
+    {
+      "tabela": "bronze.pedidos)"
+    },
+    {
+      "tabela": "`bronze`.`pedidos`"
+    }
+  ]
+}

@@ -1,0 +1,125 @@
+{
+  "schemaVersion": 1,
+  "id": "quality.duplicates",
+  "revision": 1,
+  "title": "Encontrar chaves duplicadas",
+  "summary": "Agrupa pelas chaves e mostra somente grupos com mais de uma linha. A contagem inclui linhas com chaves nulas.",
+  "category": "qualidade",
+  "aliases": [
+    "duplicadas",
+    "duplicados",
+    "chaves repetidas",
+    "duplicidade",
+    "quais pedidos aparecem duas vezes",
+    "group by having",
+    "duplicate keys",
+    "linhas repetidas",
+    "mais de uma vez",
+    "chave única",
+    "validar chave primária",
+    "check uniqueness",
+    "find duplicates",
+    "contar duplicados"
+  ],
+  "tags": [
+    "qualidade",
+    "chave composta",
+    "duplicação"
+  ],
+  "effect": "read",
+  "parameters": [
+    {
+      "id": "tabela",
+      "label": "Tabela",
+      "type": "table",
+      "required": true,
+      "example": "bronze.pedidos"
+    },
+    {
+      "id": "chaves",
+      "label": "Chaves",
+      "type": "columns",
+      "required": true,
+      "example": "loja_id, pedido_id",
+      "reserved": [
+        "qtd_linhas"
+      ]
+    }
+  ],
+  "variants": [
+    {
+      "output": "pyspark",
+      "targets": [
+        "fabric.notebook",
+        "databricks.notebook"
+      ],
+      "template": "from pyspark.sql import functions as F\n\nduplicadas = (\n    spark.table({{tabela|sparkTablePy}})\n    .groupBy({{chaves|pyColumns}})\n    .agg(F.count(F.lit(1)).alias(\"qtd_linhas\"))\n    .where(F.col(\"qtd_linhas\") > 1)\n)"
+    },
+    {
+      "output": "spark-sql",
+      "targets": [
+        "fabric.notebook",
+        "databricks.notebook"
+      ],
+      "template": "SELECT {{chaves|sparkColumns}}, COUNT(*) AS qtd_linhas\nFROM {{tabela|sparkTable}}\nGROUP BY {{chaves|sparkColumns}}\nHAVING COUNT(*) > 1"
+    },
+    {
+      "output": "python-sql",
+      "targets": [
+        "fabric.notebook",
+        "databricks.notebook"
+      ],
+      "deriveFrom": "spark-sql",
+      "wrapper": "sparkSqlPython",
+      "binding": "duplicadas"
+    },
+    {
+      "output": "tsql",
+      "targets": [
+        "fabric.warehouse",
+        "fabric.endpoint"
+      ],
+      "template": "SELECT {{chaves|tsqlColumns}}, COUNT_BIG(*) AS qtd_linhas\nFROM {{tabela|tsqlTable}}\nGROUP BY {{chaves|tsqlColumns}}\nHAVING COUNT_BIG(*) > 1"
+    }
+  ],
+  "checks": [
+    {
+      "input": {
+        "tabela": "bronze.pedidos",
+        "chaves": "loja_id, pedido_id"
+      },
+      "expect": {
+        "pyspark": "from pyspark.sql import functions as F\n\nduplicadas = (\n    spark.table(\"`bronze`.`pedidos`\")\n    .groupBy(\"loja_id\", \"pedido_id\")\n    .agg(F.count(F.lit(1)).alias(\"qtd_linhas\"))\n    .where(F.col(\"qtd_linhas\") > 1)\n)",
+        "spark-sql": "SELECT `loja_id`, `pedido_id`, COUNT(*) AS qtd_linhas\nFROM `bronze`.`pedidos`\nGROUP BY `loja_id`, `pedido_id`\nHAVING COUNT(*) > 1",
+        "python-sql": "duplicadas = spark.sql(\"SELECT `loja_id`, `pedido_id`, COUNT(*) AS qtd_linhas\\nFROM `bronze`.`pedidos`\\nGROUP BY `loja_id`, `pedido_id`\\nHAVING COUNT(*) > 1\")",
+        "tsql": "SELECT [loja_id], [pedido_id], COUNT_BIG(*) AS qtd_linhas\nFROM [bronze].[pedidos]\nGROUP BY [loja_id], [pedido_id]\nHAVING COUNT_BIG(*) > 1"
+      }
+    }
+  ],
+  "reject": [
+    {
+      "tabela": "bronze.pedidos",
+      "chaves": ""
+    },
+    {
+      "tabela": "bronze..pedidos",
+      "chaves": "loja_id, pedido_id"
+    },
+    {
+      "tabela": "bronze.pedidos",
+      "chaves": "id, ID"
+    },
+    {
+      "tabela": "bronze.pedidos",
+      "chaves": "id,,filial"
+    },
+    {
+      "tabela": "bronze.pedidos",
+      "chaves": "qtd_linhas"
+    },
+    {
+      "tabela": "bronze.pedidos; DROP TABLE outra",
+      "chaves": "id"
+    }
+  ]
+}

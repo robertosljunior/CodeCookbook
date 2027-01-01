@@ -1,0 +1,31 @@
+root = true
+
+[*]
+charset = utf-8
+indent_style = space
+indent_size = 4
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.{json,csproj,props,targets,slnx,yml,xaml}]
+indent_size = 2
+
+[*.md]
+trim_trailing_whitespace = false
+
+[*.cs]
+csharp_style_namespace_declarations = file_scoped:warning
+csharp_prefer_braces = when_multiline:silent
+dotnet_sort_system_directives_first = true
+
+# Textos do produto são fixos em pt-BR nesta versão. Não há recursos localizados.
+dotnet_diagnostic.CA1303.severity = none
+# Comparações de identificadores usam Ordinal explicitamente onde importa.
+dotnet_diagnostic.CA1304.severity = warning
+dotnet_diagnostic.CA1305.severity = warning
+dotnet_diagnostic.CA1310.severity = warning
+# "Integer" e "String" são nomes de tipos de campo definidos pelo contrato de receitas.
+dotnet_diagnostic.CA1720.severity = none
+# Nomes de testes em português, com sublinhado.
+[tests/**/*.cs]
+dotnet_diagnostic.CA1707.severity = none

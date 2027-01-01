@@ -1,0 +1,25 @@
+<Project>
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <Deterministic>true</Deterministic>
+    <NeutralLanguage>pt-BR</NeutralLanguage>
+    <SatelliteResourceLanguages>pt-BR</SatelliteResourceLanguages>
+    <Version>0.1.0</Version>
+    <Product>CodeCookbook</Product>
+    <Company>CodeCookbook</Company>
+    <Copyright>Licença MIT. Veja o arquivo LICENSE.</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+  </PropertyGroup>
+
+  <!--
+    O pacote leva o runtime junto, então cada correção de segurança do .NET pede uma nova publicação.
+    Fixar o patch permite usar o mais novo mesmo com um SDK anterior. scripts/publicar.ps1 confere o resultado.
+  -->
+  <PropertyGroup Condition="'$(SelfContained)' == 'true'">
+    <RuntimeFrameworkVersion>10.0.16</RuntimeFrameworkVersion>
+  </PropertyGroup>
+</Project>

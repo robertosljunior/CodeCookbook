@@ -2,7 +2,7 @@
 
 ## P0 · 12 tarefas, 33 variantes de saída
 
-Cada linha representa um resultado. As letras indicam as variantes planejadas. A matriz reduz o trabalho de revisão e permite testar a troca de linguagem desde a primeira versão. O mesmo corpo compatível com dois destinos conta como uma variante.
+Cada linha representa um resultado. As letras indicam as variantes, todas presentes em `catalog/`. A matriz reduz o trabalho de revisão e permite testar a troca de linguagem desde a primeira versão. O mesmo corpo compatível com dois destinos conta como uma variante.
 
 | Sigla | Saída | Destinos do P0 |
 | --- | --- | --- |
@@ -38,17 +38,28 @@ A UI escreve os nomes por extenso. Por padrão, o código deve ser colado em cé
 - **quality.nulls** — Uma contagem por coluna. Em tabela vazia retornar zero.
 - **window.latest** — Ordem e desempate decrescentes, nulos por último. Explicitar a necessidade de ordem total. Evitar colisão de coluna auxiliar e removê-la da saída.
 - **join.missing** — Retornar linhas da esquerda sem par. Declarar comportamento de NULL com igualdade comum.
-- **agg.daily** — Agrupar pela data no fuso do motor. Declarar tratamento de nulos.
+- **agg.daily** — No Spark, agrupar pela data no fuso da sessão. Em T-SQL, usar a data gravada, sem conversão de fuso. Datas nulas formam um grupo próprio e dias sem registro não aparecem.
 - **agg.top** — Contar e ordenar por frequência desc e valor asc para desempatar. Definir o tratamento dos nulos.
 - **delta.history** — Mostrar operações e versões. Requer Delta.
 - **delta.merge** — Escrita. Exigir revisão de chaves, colunas e compatibilidade antes de copiar.
 - **schema.inspect** — Mostrar nomes e tipos. Usar o comando nativo do formato selecionado.
+
+### Cuidados por destino
+
+- **Nomes de tabelas** — No Spark do Fabric, `bronze.pedidos` pode ser `schema.tabela` ou `lakehouse.tabela`. Em T-SQL é sempre `schema.tabela`, e um Lakehouse sem schemas usa `dbo`. No Fabric, escrever o nome com as mesmas maiúsculas que o Explorer mostra. No Databricks, preferir `catálogo.schema.tabela`.
+- **SQL analytics endpoint** — Somente leitura. Colunas de tipos sem suporte não aparecem, textos longos podem vir cortados em 8 KB e uma gravação recente no Lakehouse pode demorar a aparecer.
+- **Databricks** — Scala não roda em serverless. Um notebook ligado a um SQL warehouse só executa células SQL e Markdown, então vale a saída Spark SQL.
+- **Parquet** — `Files/...` é do Fabric e `/Volumes/...` é do Databricks. Os sinais `* ? [ ] { }` funcionam como curingas. Arquivos dentro de subpastas comuns ficam de fora.
+- **Texto no lugar de data** — No Spark, um texto que não é data vira nulo ou erro, conforme o modo ANSI da sessão. Em T-SQL o comando falha, e um texto vazio conta como 1900-01-01.
+- **MERGE no Fabric Warehouse** — A plataforma oferece o comando. Esta versão não inclui a variante por escopo. A interface não pode dizer que o Warehouse não suporta MERGE.
 
 ### Regras específicas de MERGE
 
 Incluir uma receita de upsert simples para uma tabela Delta já existente. Só gerar código Spark SQL ou a chamada desse SQL pelo Python. Marcar o efeito `write` em ambas. Os campos de atualização são uma lista explícita, disjunta das chaves. Montar ON com todas as chaves e AND, UPDATE apenas dos campos informados e INSERT com as chaves e esses campos. Proibir origem igual ao destino após normalização. Nenhum DELETE, alteração de esquema automática ou curinga.
 
 Na revisão, mostrar que a origem e o destino precisam ter no máximo uma linha por chave, chaves não nulas, tipos compatíveis e todos os campos obrigatórios do INSERT atendidos. Expor consulta de diagnóstico de chaves repetidas ou nulas, separada da escrita. Cópia do diagnóstico nunca deve carregar o MERGE junto. O programa não inspeciona tabelas. Não afirmar que a origem está validada. Explicar que atualizar por chave não resolve a ordem de eventos CDC.
+
+Duas situações não geram erro e por isso precisam estar na revisão. Uma chave repetida na origem que ainda não existe no destino é inserida mais de uma vez, o que também vale para a primeira carga em uma tabela vazia. Uma chave nula é inserida de novo a cada execução. A comparação entre origem e destino usa só os nomes, então outro nome ou um atalho do OneLake ainda pode apontar para a mesma tabela.
 
 Teste com origem `stg.pedidos`, destino `curado.pedidos`, chaves `loja_id, pedido_id` e campos `status, total`. Checar as duas condições de igualdade, ordem estável de quatro colunas no INSERT, só duas atribuições no UPDATE e nenhuma operação sobre linhas ausentes. Incluir teste com entradas iguais, lista vazia, chave repetida e campo também presente nas chaves. Bloquear cópia nesses casos.
 
@@ -77,6 +88,8 @@ Dado um conjunto fictício com os campos `instante`, `rota`, `codigo` e `duracao
 | Desempenho | Ler plano, identificar shuffle, inspecionar partições, explicar quando persistir e como liberar cache |
 
 ## Conferência técnica por variante
+
+Em 1º de janeiro de 2027, o código e os avisos das 33 variantes foram conferidos com a documentação oficial e, quando ela não bastava, com o código-fonte do Spark e do Delta Lake. As versões consideradas foram Fabric Runtime 1.3, com Spark 3.5, e 2.0, com Spark 4.1, e Databricks Runtime de 14.3 LTS a 18 LTS. Nenhuma variante foi executada nesses ambientes. O [roteiro de validação](VALIDACAO.md) descreve como fazer isso.
 
 - [Notebooks Spark do Fabric](https://learn.microsoft.com/en-us/fabric/data-engineering/author-execute-notebook) e [kernels do Fabric](https://learn.microsoft.com/en-us/fabric/data-engineering/fabric-notebook-selection-guide). Distinguir Python puro de PySpark.
 - [Lakehouse e endpoint SQL](https://learn.microsoft.com/en-us/fabric/data-engineering/lakehouse-overview) e [Delta no Fabric](https://learn.microsoft.com/en-us/fabric/data-engineering/lakehouse-and-delta-tables). Restringir o endpoint à leitura de dados.

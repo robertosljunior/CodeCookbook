@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/CodeCookbook.Core/CodeCookbook.Core.csproj" />
+    <Project Path="src/CodeCookbook.Windows/CodeCookbook.Windows.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/CodeCookbook.Acceptance/CodeCookbook.Acceptance.csproj" />
+    <Project Path="tests/CodeCookbook.Core.Tests/CodeCookbook.Core.Tests.csproj" />
+    <Project Path="tests/CodeCookbook.Windows.Tests/CodeCookbook.Windows.Tests.csproj" />
+  </Folder>
+</Solution>

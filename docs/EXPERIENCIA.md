@@ -45,11 +45,28 @@ A prévia acima ilustra a disposição. O [exemplo de referência](exemplos/dupl
 | Avançar ou voltar nos campos | Tab ou Shift + Tab | Clique no campo |
 | Copiar saída válida | Ctrl + Enter | Botão Copiar |
 | Alternar entre variantes compatíveis | Ctrl + Tab | Abas de linguagem |
+| Ver o resto de um código longo | Ctrl + Page Down na busca, Page Down nos campos | Roda do mouse e barra de rolagem |
 | Favoritar ou desfavoritar | Ctrl + D | Estrela com nome acessível |
 | Criar receita pessoal | Ctrl + N | Nova receita |
+| Editar a própria receita ou criar uma cópia da receita do catálogo | Ctrl + E | Lápis ou cópia, ao lado da estrela |
 | Voltar ou ocultar | Esc | Voltar ou fechar |
 
 **Esc** fecha primeiro a lista suspensa, depois volta à busca se estiver ajustando uma receita e, na busca, oculta a paleta. Preservar um rascunho de parâmetros apenas enquanto a janela estiver aberta. Proteger edições pessoais não salvas. **Ctrl + C** continua copiando a seleção normal em campos de texto. Não capturar as demais teclas quando a paleta estiver oculta.
+
+## Como ficou na versão 0.1
+
+- **Enter** sempre dá o próximo passo. Copia uma receita sem campos obrigatórios. Nas demais, leva ao primeiro campo, de um campo ao seguinte e do último ao botão principal.
+- **Em uma escrita**, Enter leva aos campos e a ação principal passa a ser **Revisar**. A revisão mostra origem, destino, chaves, precondições e o diagnóstico. Só **Copiar código de escrita** copia. Manter a tecla pressionada não atravessa a revisão, e voltar para a busca encerra a revisão sem copiar.
+- **Clicar em outra janela** oculta a paleta, menos quando há um campo preenchido. Essa opção pode ser desligada nas preferências.
+- **Ocultar** limpa a busca, os filtros e os valores. Abrir o editor ou as preferências não limpa nada.
+- **Um clique** escolhe a linha e devolve o teclado à busca. Dois cliques fazem o mesmo que Enter naquela linha.
+- **Quando só parte da busca combina**, a lista aparece sob o título **Parecidas**, com uma frase que cita a palavra que nenhuma receita menciona. Sem nenhuma combinação, a paleta oferece ver todas as receitas ou criar uma com o título já digitado.
+- **O foco** aparece na tela como **Mostrar primeiro**, para não ser confundido com um filtro.
+- **A janela** abre com 980 × 620, lembra o tamanho escolhido e cabe na área útil do monitor. Com menos de 760 de largura, lista e detalhe se alternam e o botão principal continua visível.
+- **Em telas baixas**, como um notebook de 1366 × 768 com a escala em 150% ou 200%, a janela mostra uma etapa por vez. Ao preencher, a lista e os filtros saem, e os campos ficam ao lado do código. Esc ou a seta ao lado da busca traz a lista de volta.
+- **Nas próximas inicializações**, um aviso discreto no canto da tela mostra o atalho por cerca de dois segundos.
+- **O atalho** já usado por outro programa não impede a abertura. A paleta avisa, sugere combinações livres e continua acessível pela bandeja.
+- **Sair com uma receita não salva** pergunta antes. Depois de salvar ou descartar, o aplicativo termina de sair. Voltar cancela a saída.
 
 ## Três percursos para testar com alguém
 
@@ -59,7 +76,7 @@ A prévia acima ilustra a disposição. O [exemplo de referência](exemplos/dupl
 
 ## Comportamentos que evitam erros
 
-- A opção de **foco** favorece uma plataforma. Um **filtro** explícito restringe os resultados. Diferenciar visualmente os dois. O atalho “Todos” remove restrições sem apagar os termos.
+- A opção de **foco** favorece uma plataforma. Um **filtro** explícito restringe os resultados. Diferenciar visualmente os dois. **Limpar filtros** remove as restrições sem apagar os termos. **Todos**, na preferência, só deixa de favorecer uma plataforma.
 - Um botão de escrita deve dizer **Copiar código de escrita**. Exibir origem, destino, chaves, precondições e efeito. Na lista, Enter ou Ctrl + Enter abre a revisão. Só uma segunda ação explícita na revisão copia. O app não tem conexão com o ambiente para verificar os dados.
 - Salvar em **Minhas receitas** abre um editor separado do fluxo de consulta. Exigir somente título, linguagem e código para trechos simples. Deixar destino, aliases, tags e parâmetros como opcionais. Ação de excluir somente em receitas pessoais, com desfazer ou confirmação.
 - Bandeja com Abrir, Nova receita, Preferências e Sair. Fechar a paleta preserva o processo. Sair libera atalho e ícone. Detectar conflito de atalho e permitir troca pela bandeja.

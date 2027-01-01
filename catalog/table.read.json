@@ -1,0 +1,149 @@
+{
+  "schemaVersion": 1,
+  "id": "table.read",
+  "revision": 1,
+  "title": "Ler uma tabela",
+  "summary": "Carrega as linhas de uma tabela. Com limite, não há garantia de quais linhas voltam.",
+  "category": "exploração",
+  "aliases": [
+    "spark.table",
+    "carregar tabela",
+    "select",
+    "ler tabela",
+    "abrir tabela",
+    "consultar tabela",
+    "read table",
+    "load table",
+    "ler tabela delta",
+    "ver dados",
+    "visualizar tabela",
+    "primeiras linhas",
+    "amostra da tabela",
+    "select top",
+    "preview table",
+    "show data"
+  ],
+  "tags": [
+    "leitura",
+    "dataframe",
+    "lakehouse",
+    "amostra"
+  ],
+  "effect": "read",
+  "parameters": [
+    {
+      "id": "tabela",
+      "label": "Tabela",
+      "type": "table",
+      "required": true,
+      "example": "bronze.pedidos"
+    },
+    {
+      "id": "limite",
+      "label": "Limite de linhas",
+      "type": "integer",
+      "required": false,
+      "example": "100",
+      "min": 1
+    }
+  ],
+  "variants": [
+    {
+      "output": "pyspark",
+      "targets": [
+        "fabric.notebook",
+        "databricks.notebook"
+      ],
+      "template": "df = spark.table({{tabela|sparkTablePy}}){{limite|dfLimit}}",
+      "note": "Cria df sem mostrar as linhas. Use display(df) para ver."
+    },
+    {
+      "output": "spark-sql",
+      "targets": [
+        "fabric.notebook",
+        "databricks.notebook"
+      ],
+      "template": "SELECT *\nFROM {{tabela|sparkTable}}{{limite|sparkLimit}}"
+    },
+    {
+      "output": "python-sql",
+      "targets": [
+        "fabric.notebook",
+        "databricks.notebook"
+      ],
+      "deriveFrom": "spark-sql",
+      "wrapper": "sparkSqlPython",
+      "binding": "df",
+      "note": "Cria df sem mostrar as linhas. Use display(df) para ver."
+    },
+    {
+      "output": "scala",
+      "targets": [
+        "fabric.notebook",
+        "databricks.notebook"
+      ],
+      "template": "val df = spark.table({{tabela|sparkTableScala}}){{limite|dfLimit}}",
+      "note": "Cria df sem mostrar as linhas. Use df.show() para ver."
+    },
+    {
+      "output": "tsql",
+      "targets": [
+        "fabric.warehouse",
+        "fabric.endpoint"
+      ],
+      "template": "SELECT {{limite|tsqlTop}}*\nFROM {{tabela|tsqlTable}}",
+      "note": "No endpoint, alguns tipos não aparecem e textos podem parar em 8 KB."
+    }
+  ],
+  "checks": [
+    {
+      "input": {
+        "tabela": "bronze.pedidos"
+      },
+      "expect": {
+        "pyspark": "df = spark.table(\"`bronze`.`pedidos`\")",
+        "spark-sql": "SELECT *\nFROM `bronze`.`pedidos`",
+        "python-sql": "df = spark.sql(\"SELECT *\\nFROM `bronze`.`pedidos`\")",
+        "scala": "val df = spark.table(\"`bronze`.`pedidos`\")",
+        "tsql": "SELECT *\nFROM [bronze].[pedidos]"
+      }
+    },
+    {
+      "input": {
+        "tabela": "bronze.pedidos",
+        "limite": "100"
+      },
+      "expect": {
+        "pyspark": "df = spark.table(\"`bronze`.`pedidos`\").limit(100)",
+        "spark-sql": "SELECT *\nFROM `bronze`.`pedidos`\nLIMIT 100",
+        "python-sql": "df = spark.sql(\"SELECT *\\nFROM `bronze`.`pedidos`\\nLIMIT 100\")",
+        "scala": "val df = spark.table(\"`bronze`.`pedidos`\").limit(100)",
+        "tsql": "SELECT TOP (100) *\nFROM [bronze].[pedidos]"
+      }
+    }
+  ],
+  "reject": [
+    {
+      "tabela": ""
+    },
+    {
+      "tabela": "bronze.pedidos",
+      "limite": "0"
+    },
+    {
+      "tabela": "bronze.pedidos",
+      "limite": "null"
+    },
+    {
+      "tabela": "bronze.pedidos",
+      "limite": "10; DROP TABLE outra"
+    },
+    {
+      "tabela": "bronze.pedidos",
+      "limite": "2147483648"
+    },
+    {
+      "tabela": "bronze."
+    }
+  ]
+}

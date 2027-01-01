@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "id": "delta.history",
+  "revision": 1,
+  "title": "Consultar o histórico Delta",
+  "summary": "Mostra as operações e versões ainda guardadas no log da tabela, da mais recente para a mais antiga.",
+  "category": "delta",
+  "aliases": [
+    "historico delta",
+    "versões delta",
+    "describe history",
+    "time travel history",
+    "última alteração da tabela",
+    "quem alterou a tabela",
+    "delta history",
+    "última atualização da tabela",
+    "versões anteriores",
+    "log de operações",
+    "table history",
+    "last modified",
+    "quando a tabela foi atualizada"
+  ],
+  "tags": [
+    "delta",
+    "auditoria",
+    "time travel"
+  ],
+  "effect": "read",
+  "parameters": [
+    {
+      "id": "tabela",
+      "label": "Tabela Delta",
+      "type": "table",
+      "required": true,
+      "example": "bronze.pedidos",
+      "maxParts": 3
+    }
+  ],
+  "variants": [
+    {
+      "output": "spark-sql",
+      "targets": [
+        "fabric.notebook",
+        "databricks.notebook"
+      ],
+      "template": "DESCRIBE HISTORY {{tabela|sparkTable}}"
+    },
+    {
+      "output": "python-sql",
+      "targets": [
+        "fabric.notebook",
+        "databricks.notebook"
+      ],
+      "deriveFrom": "spark-sql",
+      "wrapper": "sparkSqlPython",
+      "binding": "historico",
+      "note": "Cria historico sem mostrar. Use display(historico) para ver."
+    }
+  ],
+  "checks": [
+    {
+      "input": {
+        "tabela": "bronze.pedidos"
+      },
+      "expect": {
+        "spark-sql": "DESCRIBE HISTORY `bronze`.`pedidos`",
+        "python-sql": "historico = spark.sql(\"DESCRIBE HISTORY `bronze`.`pedidos`\")"
+      }
+    }
+  ],
+  "reject": [
+    {
+      "tabela": ""
+    },
+    {
+      "tabela": "workspace.lakehouse.bronze.pedidos"
+    },
+    {
+      "tabela": "bronze.pedidos VERSION AS OF 1"
+    }
+  ]
+}

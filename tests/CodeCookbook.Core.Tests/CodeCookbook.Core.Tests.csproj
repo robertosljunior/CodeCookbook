@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>CodeCookbook.Core.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Microsoft.SqlServer.TransactSql.ScriptDom" />
+    <Using Include="Xunit" />
+    <Compile Include="..\Shared\SampleInputs.cs" Link="SampleInputs.cs" />
+    <ProjectReference Include="..\..\src\CodeCookbook.Core\CodeCookbook.Core.csproj" />
+  </ItemGroup>
+</Project>
