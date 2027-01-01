@@ -4,40 +4,43 @@
 
 Com um notebook aberto, obter código adequado ao destino e ao cenário em poucos segundos, sem abrir navegador ou sair do teclado. Guardar uma solução própria e encontrá-la depois com a mesma facilidade. O critério principal é a tarefa concluída com código correto na área de transferência.
 
-**Situação inicial** — planejamento disponível. Os checkboxes abaixo representam trabalho ainda por executar. As metas são propostas de aceite.
+**Situação** — o P0 está implementado na branch `feat/p0-v0.1`. Um item marcado tem evidência em [Progresso](PROGRESSO.md). O que depende de outra pessoa ou de outro ambiente continua em aberto, com o roteiro para repetir.
 
 ## P0 · Primeira versão utilizável
 
 ### P0.1 · Do atalho à cópia
 
-- [ ] Criar solução, projetos, testes, regras de ignore e um script reproduzível de publicação para Windows x64.
-- [ ] Abrir pela bandeja e pelo atalho, permitir trocar o atalho, tratar conflito e segunda execução. Sair libera ambos. Esc oculta a janela.
-- [ ] Implementar o contrato em um primeiro fluxo real com `spark.version` e `quality.duplicates`. Usar JSON local, busca por título e aliases, preenchimento, troca de variante e cópia. Testar as quatro saídas e as seis rejeições da [receita de referência](exemplos/duplicadas.json).
-- [ ] Gerar uma primeira pasta autocontida. Colar em um editor vazio o resultado de “versão spark” e “duplicadas” com uma chave composta. Verificar foco e se a cópia ajustada corresponde à prévia. Registrar eventual impedimento de teste visual.
+- [x] Criar solução, projetos, testes, regras de ignore e um script reproduzível de publicação para Windows x64.
+- [x] Abrir pela bandeja e pelo atalho, permitir trocar o atalho, tratar conflito e segunda execução. Sair libera ambos. Esc oculta a janela.
+- [x] Implementar o contrato em um primeiro fluxo real com `spark.version` e `quality.duplicates`. Usar JSON local, busca por título e aliases, preenchimento, troca de variante e cópia. Testar as quatro saídas e as seis rejeições da [receita de referência](exemplos/duplicadas.json).
+- [x] Gerar uma primeira pasta autocontida. Colar em um editor vazio o resultado de “versão spark” e “duplicadas” com uma chave composta. Verificar foco e se a cópia ajustada corresponde à prévia. Registrar eventual impedimento de teste visual.
 
 **Saída** — demonstrar a paleta funcionando em Windows. Continuar com o restante do P0 na mesma sessão quando possível. Não esperar aprovação intermediária para implementar o plano.
 
 ### P0.2 · Catálogo e busca
 
-- [ ] Completar as [12 tarefas e 33 variantes](CATALOGO.md) com textos e código próprios, efeitos, destinos, pré-requisitos, casos positivos e negativos. Uma tarefa por resultado.
-- [ ] Implementar o índice em memória, preferência de plataforma, filtros removíveis, sinônimos, erros de digitação, favoritos, recentes e o estado sem resultado. Executar os [44 casos de busca](exemplos/busca.json) e medir [relevância e latência](BUSCA.md).
-- [ ] Implementar validação dos tipos, preservação de campos entre saídas, tratamento dos nulos e desempate explícito. Testar campos com acentos e colagem de listas do Excel.
-- [ ] Incluir MERGE com diagnóstico e revisão de escrita separados. Com endpoint de leitura selecionado, o MERGE não pode aparecer em busca, favoritos ou recentes. Não oferecer uma variante de outro destino como se fosse compatível.
+- [x] Completar as [12 tarefas e 33 variantes](CATALOGO.md) com textos e código próprios, efeitos, destinos, pré-requisitos, casos positivos e negativos. Uma tarefa por resultado.
+- [x] Implementar o índice em memória, preferência de plataforma, filtros removíveis, sinônimos, erros de digitação, favoritos, recentes e o estado sem resultado. Executar os [44 casos de busca](exemplos/busca.json) e medir [relevância e latência](BUSCA.md).
+- [x] Implementar validação dos tipos, preservação de campos entre saídas, tratamento dos nulos e desempate explícito. Testar campos com acentos e colagem de listas do Excel.
+- [x] Incluir MERGE com diagnóstico e revisão de escrita separados. Com endpoint de leitura selecionado, o MERGE não pode aparecer em busca, favoritos ou recentes. Não oferecer uma variante de outro destino como se fosse compatível.
 
 ### P0.3 · Minhas receitas e preferências
 
-- [ ] Criar, editar, duplicar, parametrizar e excluir uma receita pessoal. Permitir salvar texto simples e criar uma cópia editável de receita de fábrica. Preservar código literal com chaves.
-- [ ] Reindexar após salvar sem reiniciar. Persistir atalho, preferência de destino, formato preferido, favoritos e recentes. Permitir limpar recentes. Não persistir valores preenchidos no uso diário.
-- [ ] Testar gravação interrompida, JSON corrompido, colisão de ID, pasta sem escrita, alteração de pasta e atualização manual com preservação de `data/`.
+- [x] Criar, editar, duplicar, parametrizar e excluir uma receita pessoal. Permitir salvar texto simples e criar uma cópia editável de receita de fábrica. Preservar código literal com chaves.
+- [x] Reindexar após salvar sem reiniciar. Persistir atalho, preferência de destino, formato preferido, favoritos e recentes. Permitir limpar recentes. Não persistir valores preenchidos no uso diário.
+- [x] Testar gravação interrompida, JSON corrompido, colisão de ID, pasta sem escrita, alteração de pasta e atualização manual com preservação de `data/`.
 
 ### P0.4 · Qualidade e distribuição
 
-- [ ] Executar build e testes em Release. Conferir navegação pelo teclado, escalas e monitores. Medir tamanho do pacote, abertura fria, memória em repouso e tempos de busca. Documentar medições ausentes de forma explícita.
-- [ ] Gerar `artifacts/CodeCookbook-win-x64.zip` de uma publicação limpa. Conferir catálogo e licença, extrair em outra pasta e testar offline. Verificar ausência de dados pessoais e arquivos de desenvolvimento.
-- [ ] Atualizar README com instruções reais de uso, compilação, testes e limitações. Registrar progresso, comandos, resultados, evidências e próximos passos em `docs/PROGRESSO.md`. Indicar no relatório onde estão o EXE extraído e o ZIP.
-- [ ] Separar o que foi testado automaticamente, o que foi observado no Windows e o que foi executado em Fabric ou Databricks. Se um ambiente não estiver disponível, listar o cenário pendente e o roteiro para reproduzi-lo.
+- [x] Executar build e testes em Release. Conferir navegação pelo teclado, escalas e monitores. Medir tamanho do pacote, abertura fria, memória em repouso e tempos de busca. Documentar medições ausentes de forma explícita.
+- [x] Gerar `artifacts/CodeCookbook-win-x64.zip` de uma publicação limpa. Conferir catálogo e licença, extrair em outra pasta e testar. Verificar ausência de dados pessoais e arquivos de desenvolvimento.
+- [ ] Repetir o teste do pacote com a rede desligada, em um Windows sem .NET. O processo não carrega bibliotecas de rede nem abre conexões, mas esse cenário ainda não foi executado.
+- [x] Atualizar README com instruções reais de uso, compilação, testes e limitações. Registrar progresso, comandos, resultados, evidências e próximos passos em `docs/PROGRESSO.md`. Indicar no relatório onde estão o EXE extraído e o ZIP.
+- [x] Separar o que foi testado automaticamente, o que foi observado no Windows e o que foi executado em Fabric ou Databricks. Se um ambiente não estiver disponível, listar o cenário pendente e o roteiro para reproduzi-lo.
 
 ## Roteiro de aceitação
+
+A1 a A6, A8 e A10 foram cumpridos no executável publicado. Em A7 falta repetir sem rede. A9 está pendente. Os resultados estão em [Progresso](PROGRESSO.md#critérios-de-aceite).
 
 | Teste | Procedimento | Critério |
 | --- | --- | --- |

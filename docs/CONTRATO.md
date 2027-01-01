@@ -98,7 +98,7 @@ A lista é fechada. Um marcador com outro nome, com um tipo de campo que o forma
 
 - `sparkTable` e `sparkColumns` delimitam **cada** segmento ou coluna com crases. `tsqlTable` e `tsqlColumns` usam colchetes. Tabela é unida por ponto, lista por vírgula e espaço.
 - `sparkName` e `tsqlName` atendem ao código colado sem delimitadores. Só delimitam um nome com acento ou que seja palavra reservada do dialeto.
-- `plain` em um campo `text` ou `path` dentro de aspas não acrescenta escape. Por isso a aplicação recusa o valor que fecharia as aspas, criaria um escape ou abriria uma expressão em uma f-string ou em um texto interpolado do Scala.
+- `plain` em um campo `text` ou `path` dentro de aspas não acrescenta escape. Por isso a aplicação recusa o valor que fecharia as aspas, criaria um escape ou abriria uma expressão em uma f-string ou em um texto interpolado do Scala. A regra vale também para aspas dentro de aspas, como em `df.filter("cidade = '...'")`.
 - `sparkString` não vale em SQL em Python, porque o Python consumiria a barra antes do SQL. Nesse caso usar `deriveFrom` ou `pyString`.
 - `sparkTablePy` produz o identificador Spark qualificado dentro de uma string Python com aspas duplas. `pyColumns` produz uma sequência de nomes simples como literais Python separados por vírgula e espaço.
 - `sparkSqlPython` usa o SQL já renderizado de `deriveFrom` como uma única string Python escapada. No exemplo, o nome de atribuição está em `binding`. É metadado fixo validado como identificador Python, sem avaliação de código. Para o MERGE, dispensar atribuição. Nunca gerar uma f-string com o texto do usuário.
