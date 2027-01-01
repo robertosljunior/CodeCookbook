@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Windows x64 • build, testes e pacote
+    runs-on: windows-2025
+    timeout-minutes: 25
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+      DOTNET_CLI_UI_LANGUAGE: en-US
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Restaurar dependências
+        run: dotnet restore CodeCookbook.slnx
+      - name: Compilar em Release
+        run: dotnet build CodeCookbook.slnx -c Release --no-restore
+      - name: Testar núcleo, catálogo, busca e interface Windows
+        run: dotnet test --solution CodeCookbook.slnx -c Release --no-build
+      - name: Gerar e validar o ZIP portátil
+        shell: pwsh
+        run: ./scripts/publicar.ps1
+      - name: Guardar ZIP e SHA-256
+        uses: actions/upload-artifact@v6
+        with:
+          name: CodeCookbook-win-x64-${{ github.sha }}
+          path: |
+            artifacts/CodeCookbook-win-x64.zip
+            artifacts/CodeCookbook-win-x64.zip.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
