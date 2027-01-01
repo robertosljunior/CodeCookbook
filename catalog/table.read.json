@@ -1,11 +1,13 @@
 {
   "schemaVersion": 1,
   "id": "table.read",
-  "revision": 1,
+  "revision": 2,
   "title": "Ler uma tabela",
   "summary": "Carrega as linhas de uma tabela. Com limite, não há garantia de quais linhas voltam.",
   "category": "exploração",
   "aliases": [
+    "espiar dados da tabela",
+    "mostrar conteúdo da tabela",
     "spark.table",
     "carregar tabela",
     "select",

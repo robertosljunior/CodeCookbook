@@ -1,11 +1,14 @@
 {
   "schemaVersion": 1,
   "id": "quality.nulls",
-  "revision": 1,
+  "revision": 2,
   "title": "Contar nulos por coluna",
   "summary": "Mostra quantos nulos há em cada coluna informada. Texto vazio não conta como nulo.",
   "category": "qualidade",
   "aliases": [
+    "verificar nulos",
+    "campos vazios",
+    "isnull sum",
     "contar nulos",
     "nulos",
     "null count",

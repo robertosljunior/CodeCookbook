@@ -115,7 +115,8 @@ internal sealed partial class CodeMap
         }
 
         var parts = Undelimited(text).Split('.');
-        if (isValue || !Array.TrueForAll(parts, IsName) || (IsSql(pick) && IsKeyword(text)))
+        // Um host como onelake.dfs.fabric.microsoft.com excede o limite de partes de uma tabela.
+        if (isValue || parts.Length > Target.Generic.Info().MaxTableParts || !Array.TrueForAll(parts, IsName) || (IsSql(pick) && IsKeyword(text)))
         {
             return ParameterType.Text;
         }

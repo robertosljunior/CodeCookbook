@@ -1,11 +1,12 @@
 {
   "schemaVersion": 1,
   "id": "quality.duplicates",
-  "revision": 1,
+  "revision": 2,
   "title": "Encontrar chaves duplicadas",
   "summary": "Agrupa pelas chaves e mostra somente grupos com mais de uma linha. A contagem inclui linhas com chaves nulas.",
   "category": "qualidade",
   "aliases": [
+    "verificar duplicidade",
     "duplicadas",
     "duplicados",
     "chaves repetidas",

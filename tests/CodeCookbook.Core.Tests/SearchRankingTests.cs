@@ -244,10 +244,21 @@ public class SearchRankingTests(ITestOutputHelper output)
     [InlineData("\U0001F600")]
     public void Busca_so_com_simbolos_nao_lista_o_catalogo(string query) => Assert.Empty(Ids(query));
 
+    [Fact]
+    public void Prefixo_noteb_encontra_NotebookUtils_e_so_espera_quando_nao_ha_palavra_conhecida()
+    {
+        var response = Search("noteb");
+        Assert.Null(response.PendingFilter);
+        Assert.Contains(response.Hits, h => h.Recipe.Id == "onelake.list");
+
+        var small = SearchIndex.Build([Repository.Recipe("table.read")]);
+        Assert.NotNull(small.Search(new() { Text = "noteb" }).PendingFilter);
+    }
+
     [Theory]
     [InlineData("databr", 12)]
     [InlineData("duplicadas databr", 1)]
-    [InlineData("noteb", 12)]
+    [InlineData("wareh", 12)]
     public void Comeco_de_um_filtro_espera_a_palavra_terminar(string query, int atLeast)
     {
         var response = Search(query);

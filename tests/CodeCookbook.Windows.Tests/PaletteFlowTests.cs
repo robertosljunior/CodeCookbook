@@ -426,8 +426,8 @@ public sealed class PaletteFlowTests : IDisposable
         Assert.Equal(("Encontrar chaves duplicadas", "Parecidas"), (Palette.Selected!.Title, Palette.Results[0].Section));
         Assert.Equal("Nenhuma receita menciona “fornecedores”. Estas combinam com o resto da busca.", Palette.ListNote);
 
-        session.Search("pivotar json duplicados");
-        Assert.StartsWith("Nenhuma receita menciona “pivotar” nem “json”.", Palette.ListNote, StringComparison.Ordinal);
+        session.Search("pivotar xml duplicados");
+        Assert.StartsWith("Nenhuma receita menciona “pivotar” nem “xml”.", Palette.ListNote, StringComparison.Ordinal);
 
         session.Search("xyzabc");
         Palette.Empty!.Actions[0].Command.Execute(null);

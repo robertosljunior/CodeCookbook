@@ -9,7 +9,7 @@
     "ler delta por caminho",
     "abrir delta",
     "delta abfss",
-    "ler tabela delta",
+    "ler delta via abfs",
     "delta load"
   ],
   "tags": [

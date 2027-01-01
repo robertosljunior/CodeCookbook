@@ -75,6 +75,48 @@ Na receita **Atualizar e inserir por chave no Delta**, use origem `cc_origem`, d
 3. Execute de novo. As linhas continuam iguais.
 4. Repita uma chave na origem com `spark.table("cc_origem").limit(1).write.mode("append").saveAsTable("cc_origem")`. O diagnóstico deve mostrar essa chave do lado da origem, e o MERGE deve falhar sem mudar o destino.
 
+## 2.1 · Lote Fabric e OneLake
+
+Em um notebook PySpark de teste do Fabric, use a tabela `cc_pedidos` e a pasta Parquet preparadas no passo 1. Para os testes de arquivos, crie uma pasta nova em Files e uma subpasta vazia dentro dela. Na raiz dessa pasta nova, envie estes três arquivos de teste em UTF-8 sem BOM. Use o caminho real dos arquivos nos campos do aplicativo.
+
+- `vazio.txt` com zero bytes.
+- `vendas.csv` com as duas linhas abaixo.
+
+```csv
+id;cidade
+001;Recife
+```
+
+- `eventos.jsonl` com um objeto por linha.
+
+```json
+{"valor":7}
+{"valor":9}
+```
+
+| Tarefa | Entrada | Resultado esperado |
+| --- | --- | --- |
+| Ver o contexto da sessão | Sem parâmetros | Workspace atual, lakehouse e respectivo workspace. Em outra sessão sem vínculo, os dois últimos campos indicam ausência. |
+| Montar o caminho ABFSS do lakehouse padrão | Sem parâmetros | As duas URIs usam os IDs do workspace do lakehouse e do item. Compare com o caminho copiado no portal. Sem vínculo, espere a mensagem de erro. |
+| Listar arquivos e pastas no OneLake | Pasta de teste, limite 10 | Os três arquivos e a subpasta. Repetir com caminho ABFSS e com limite 1. |
+| Verificar se um caminho existe | Arquivo CSV, depois um nome inexistente | Existe no primeiro caso. No segundo, não encontrado com acesso normal à pasta. |
+| Espiar o início de um arquivo de texto | Arquivo CSV, 9 bytes | O cabeçalho `id;cidade`. |
+| Medir o tamanho de uma pasta | Pasta de teste | Três arquivos e uma subpasta. A soma em bytes deve bater com os três arquivos locais. |
+| Localizar arquivos vazios | Pasta de teste, limite 10 | Um único resultado, `vazio.txt`. |
+| Resumir arquivos por extensão | Pasta de teste, limite 10 | Um arquivo de cada extensão .csv, .jsonl e .txt. A extensão .txt soma zero bytes. |
+| Ler arquivo CSV com cabeçalho | Arquivo CSV, limite 10 | Uma linha com `001` preservado e cidade `Recife`. |
+| Ler JSON por linha | Arquivo JSONL, limite 10 | Dois registros com valores 7 e 9. |
+| Ler Delta por caminho no OneLake | Raiz Delta de `cc_pedidos`, limite 10 | As cinco linhas da tabela. Copie o caminho ABFS no portal sem presumir o schema. |
+| Inspecionar o esquema de arquivos Parquet | `Files/cc_pedidos_parquet` | Cinco campos, incluindo `criado_em` do tipo timestamp. |
+| Contar linhas por arquivo Parquet | `Files/cc_pedidos_parquet`, limite 1000 | A soma das contagens é cinco. Os nomes e a quantidade de arquivos podem variar. |
+| Abrir uma versão Delta por caminho | Raiz Delta de `cc_pedidos`, versão mais recente do histórico, limite 10 | As mesmas cinco linhas se não houve outra gravação. |
+| Contar valores distintos de uma coluna | `cc_pedidos`, `pedido_id` | Cinco linhas, três valores não nulos e dois distintos. |
+| Conferir o intervalo de datas | `cc_pedidos`, `criado_em` | De 01/01/2024 09h a 03/01/2024 11h no fuso da sessão de criação. |
+| Contar textos em branco | `cc_pedidos`, `status` | Um nulo e nenhum texto em branco. |
+| Resumir uma coluna numérica | `cc_pedidos`, `valor` | Cinco valores, mínimo 3, máximo 15 e média 8,8. |
+
+Confira também se os caminhos exibidos correspondem ao item correto ao usar outro workspace de teste autorizado. Não publique saídas da sessão ou URIs reais. Depois de registrar os resultados, remova apenas os três arquivos e a pasta de teste recém-criada.
+
 ## 3 · Registrar
 
 Uma linha por combinação executada. Não registre nomes de workspace, endereços, e-mails nem dados reais.

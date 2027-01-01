@@ -11,6 +11,15 @@ namespace CodeCookbook.Core.Tests;
 /// </summary>
 public sealed class ParametrizerTests
 {
+    [Fact]
+    public void Host_do_OneLake_selecionado_dentro_da_uri_e_texto()
+    {
+        const string host = "onelake.dfs.fabric.microsoft.com";
+        const string code = "pasta = \"abfss://Exemplo@" + host + "/Demo.Lakehouse/Files/\"";
+        var start = code.IndexOf(host, StringComparison.Ordinal);
+        Assert.Equal(ParameterType.Text, Parametrizer.Suggest(code, start, host.Length, Output.PySpark)!.Type);
+    }
+
     /// <summary>O trecho entre « e » é a seleção.</summary>
     public static TheoryData<string, Output, ParameterType, string, string> Cases => new()
     {

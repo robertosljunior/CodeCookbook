@@ -1,11 +1,12 @@
 {
   "schemaVersion": 1,
   "id": "delta.history",
-  "revision": 1,
+  "revision": 2,
   "title": "Consultar o histórico Delta",
   "summary": "Mostra as operações e versões ainda guardadas no log da tabela, da mais recente para a mais antiga.",
   "category": "delta",
   "aliases": [
+    "list delta versions",
     "historico delta",
     "versões delta",
     "describe history",

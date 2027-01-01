@@ -1,11 +1,13 @@
 {
   "schemaVersion": 1,
   "id": "agg.top",
-  "revision": 1,
+  "revision": 2,
   "title": "Listar os valores mais frequentes",
   "summary": "Conta cada valor da coluna e mostra os que mais se repetem. Nulo conta como um valor.",
   "category": "agregação",
   "aliases": [
+    "quantidade por status",
+    "groupBy count orderBy desc",
     "top n",
     "mais frequentes",
     "top 5",

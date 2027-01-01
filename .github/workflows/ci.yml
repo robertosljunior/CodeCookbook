@@ -34,6 +34,15 @@ jobs:
         run: dotnet build CodeCookbook.slnx -c Release --no-restore
       - name: Testar núcleo, catálogo, busca e interface Windows
         run: dotnet test --solution CodeCookbook.slnx -c Release --no-build
+      - name: Renderizar as saídas com os seis conjuntos de parâmetros
+        run: dotnet run --project tests/CodeCookbook.Acceptance -c Release --no-build -- saidas artifacts/saidas
+      - name: Validar sintaxe do Python gerado sem executar as receitas
+        shell: pwsh
+        run: |
+          $arquivos = @(Get-ChildItem artifacts/saidas -Filter *.py -Recurse)
+          if ($arquivos.Count -eq 0) { throw 'Nenhuma saída Python gerada.' }
+          Write-Host "$($arquivos.Count) saídas Python"
+          python -m compileall -q artifacts/saidas
       - name: Gerar e validar o ZIP portátil
         shell: pwsh
         run: ./scripts/publicar.ps1

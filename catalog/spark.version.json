@@ -1,11 +1,14 @@
 {
   "schemaVersion": 1,
   "id": "spark.version",
-  "revision": 1,
+  "revision": 2,
   "title": "Ver a versão do Spark",
   "summary": "Mostra a versão do Apache Spark na sessão atual, não o número do runtime da plataforma.",
   "category": "exploração",
   "aliases": [
+    "runtime",
+    "versão do cluster",
+    "qual runtime estou usando",
     "spark.version",
     "versão spark",
     "spark version"
