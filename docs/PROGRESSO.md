@@ -1,6 +1,6 @@
 # Progresso
 
-Situação em 1º de janeiro de 2027, na branch `feat/p0-v0.1`.
+Situação em 1º de janeiro de 2027. O P0 foi desenvolvido na branch `feat/p0-v0.1` e incorporado à `main`.
 
 O P0 está implementado. O aplicativo abre pela bandeja e pelo atalho, encontra as 12 tarefas, preenche, mostra e copia as 33 variantes, guarda receitas pessoais e roda de uma pasta portátil no Windows x64. Os testes automáticos e o roteiro de ponta a ponta no Windows passam.
 
@@ -117,5 +117,5 @@ Os motivos de cada escolha técnica estão em [Arquitetura](ARQUITETURA.md#decis
 
 1. Resolver as pendências 1 a 3 e a 6 e ajustar o que elas mostrarem.
 2. Registrar no catálogo a data, o runtime e o nível “executado” das receitas validadas.
-3. Revisar a branch `feat/p0-v0.1` e decidir o merge e a primeira release. Nada foi mesclado nem publicado.
+3. Decidir quando publicar a primeira release. Nenhuma foi publicada.
 4. Começar o [P1](PLANO.md#depois-do-p0) pelo que o uso mostrar.

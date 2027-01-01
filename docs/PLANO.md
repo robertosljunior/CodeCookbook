@@ -4,7 +4,7 @@
 
 Com um notebook aberto, obter código adequado ao destino e ao cenário em poucos segundos, sem abrir navegador ou sair do teclado. Guardar uma solução própria e encontrá-la depois com a mesma facilidade. O critério principal é a tarefa concluída com código correto na área de transferência.
 
-**Situação** — o P0 está implementado na branch `feat/p0-v0.1`. Um item marcado tem evidência em [Progresso](PROGRESSO.md). O que depende de outra pessoa ou de outro ambiente continua em aberto, com o roteiro para repetir.
+**Situação** — o P0 está implementado e incorporado à `main`. Um item marcado tem evidência em [Progresso](PROGRESSO.md). O que depende de outra pessoa ou de outro ambiente continua em aberto, com o roteiro para repetir.
 
 ## P0 · Primeira versão utilizável
 
