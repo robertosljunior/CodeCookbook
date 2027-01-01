@@ -96,7 +96,8 @@ internal static class Gallery
         Save(window, output, $"13-aviso-de-caminho-{suffix}");
         model.Reset();
 
-        model.Query = "endpoint por dia";
+        // A nota mais longa do catálogo.
+        model.Query = "endpoint ler tabela";
         Save(window, output, $"14-tsql-{suffix}");
         model.Reset();
 
@@ -222,10 +223,5 @@ internal static class Gallery
         }
 
         window.UpdateLayout();
-    }
-
-    private sealed class NoClipboard : IClipboard
-    {
-        public Task<bool> SetTextAsync(string text) => Task.FromResult(true);
     }
 }

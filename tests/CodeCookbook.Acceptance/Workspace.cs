@@ -1,4 +1,5 @@
 using System.IO;
+using CodeCookbook.Windows.Desktop;
 
 namespace CodeCookbook.Acceptance;
 
@@ -31,4 +32,10 @@ internal sealed class Workspace : IDisposable
     }
 
     public void Dispose() => Directory.Delete(Root, recursive: true);
+}
+
+/// <summary>Finge copiar. Medir ou desenhar não pode tocar na área de transferência de quem testa.</summary>
+internal sealed class NoClipboard : IClipboard
+{
+    public Task<bool> SetTextAsync(string text) => Task.FromResult(true);
 }

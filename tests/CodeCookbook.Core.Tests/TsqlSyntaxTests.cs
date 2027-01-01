@@ -1,5 +1,6 @@
 using CodeCookbook.Core.Recipes;
 using CodeCookbook.Core.Rendering;
+using CodeCookbook.Testing;
 using Microsoft.SqlServer.TransactSql.ScriptDom;
 
 namespace CodeCookbook.Core.Tests;
@@ -10,12 +11,7 @@ namespace CodeCookbook.Core.Tests;
 /// </summary>
 public sealed class TsqlSyntaxTests
 {
-    public static TheoryData<string> Inputs =>
-    [
-        "exemplo",
-        "acentos",
-        "palavras reservadas",
-    ];
+    public static TheoryData<string> Inputs => [.. SampleInputs.Kinds];
 
     [Theory]
     [MemberData(nameof(Inputs))]
@@ -28,8 +24,7 @@ public sealed class TsqlSyntaxTests
             {
                 foreach (var target in variant.Targets)
                 {
-                    var values = recipe.Parameters.ToDictionary(p => p.Id, p => Value(p, target, kind));
-                    var result = RecipeRenderer.Render(recipe, variant, target, values);
+                    var result = RecipeRenderer.Render(recipe, variant, target, SampleInputs.For(recipe, target, kind));
                     Assert.True(result.IsValid, $"{recipe.Id}: {string.Join(" ", result.Issues.Select(i => i.Message))}");
 
                     var fragment = new TSqlFabricDWParser(initialQuotedIdentifiers: true).Parse(new StringReader(result.Code!), out var errors);
@@ -51,15 +46,4 @@ public sealed class TsqlSyntaxTests
         new TSqlFabricDWParser(initialQuotedIdentifiers: true).Parse(new StringReader("SELECT FROM [a] GROUP"), out var errors);
         Assert.NotEmpty(errors);
     }
-
-    private static string Value(RecipeParameter parameter, Target target, string kind) => (kind, parameter.Type) switch
-    {
-        ("acentos", ParameterType.Table) => "região.situação",
-        ("acentos", ParameterType.Column) => "emissão",
-        ("acentos", ParameterType.Columns) => "código, descrição",
-        ("palavras reservadas", ParameterType.Table) => "order.table",
-        ("palavras reservadas", ParameterType.Column) => "select",
-        ("palavras reservadas", ParameterType.Columns) => "group, user, from",
-        _ => parameter.ExampleFor(target),
-    };
 }

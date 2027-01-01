@@ -9,6 +9,7 @@
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="Microsoft.SqlServer.TransactSql.ScriptDom" />
     <Using Include="Xunit" />
+    <Compile Include="..\Shared\SampleInputs.cs" Link="SampleInputs.cs" />
     <ProjectReference Include="..\..\src\CodeCookbook.Core\CodeCookbook.Core.csproj" />
   </ItemGroup>
 </Project>
