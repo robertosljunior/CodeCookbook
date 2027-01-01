@@ -14,4 +14,7 @@
     <ProjectReference Include="..\..\src\CodeCookbook.Core\CodeCookbook.Core.csproj" />
     <ProjectReference Include="..\..\src\CodeCookbook.Windows\CodeCookbook.Windows.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Shared\UiHost.cs" Link="UiHost.cs" />
+  </ItemGroup>
 </Project>

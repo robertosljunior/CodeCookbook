@@ -239,8 +239,8 @@ public sealed class PaletteViewModel : ObservableObject
 
     public string PrimaryKeys => Detail switch
     {
-        { Result.IsValid: false } when !IsAdjusting => "Enter",
-        { IsReadyToCopy: true } when !IsAdjusting => "Enter",
+        { IsReadyToCopy: false, IsWrite: false, Result.IsValid: true } => "Ctrl + Enter",
+        not null when !IsAdjusting => "Enter",
         _ => "Ctrl + Enter",
     };
 
@@ -252,7 +252,7 @@ public sealed class PaletteViewModel : ObservableObject
         {
             if (IsReviewing)
             {
-                return [new("Esc", "Voltar aos campos")];
+                return [new("↑ ↓", "Rolar"), new("Esc", "Voltar aos campos")];
             }
 
             var hints = new List<KeyHint>();
@@ -452,7 +452,7 @@ public sealed class PaletteViewModel : ObservableObject
         Status = null;
         Notify(nameof(Query));
         Notify(nameof(IsAdjusting));
-        detail = null;
+        Detail = null;
         Refresh(keepSelection: false);
     }
 
@@ -500,7 +500,7 @@ public sealed class PaletteViewModel : ObservableObject
     public void Reveal(Recipe recipe)
     {
         drafts.Remove(recipe.Id);
-        detail = null;
+        Detail = null;
         filters = SearchFilters.None;
         query = recipe.Title;
         Notify(nameof(Query));

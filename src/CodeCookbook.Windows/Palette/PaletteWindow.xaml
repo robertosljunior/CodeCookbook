@@ -32,6 +32,9 @@
         <DataTrigger Binding="{Binding HasProblem}" Value="True">
           <Setter TargetName="HelpLine" Property="Visibility" Value="Collapsed" />
         </DataTrigger>
+        <DataTrigger Binding="{Binding IsAdvice}" Value="True">
+          <Setter TargetName="HelpLine" Property="Foreground" Value="{DynamicResource WarningBrush}" />
+        </DataTrigger>
       </DataTemplate.Triggers>
     </DataTemplate>
 
@@ -41,23 +44,15 @@
         <TextBlock Text="{Binding Section}" Style="{StaticResource SectionTitle}" Foreground="{DynamicResource FaintBrush}" Margin="14,10,0,4"
                    Visibility="{Binding Section, Converter={StaticResource TextVisibility}}" />
         <Border x:Name="Row" CornerRadius="{StaticResource RadiusMedium}" Padding="11,8,10,9" Margin="6,1">
-          <Grid>
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="*" />
-              <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <Grid.RowDefinitions>
-              <RowDefinition Height="Auto" />
-              <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
-            <c:MatchText Source="{Binding Title}" Matches="{Binding Matches}" FontSize="{StaticResource FontStrong}" FontWeight="SemiBold"
-                         Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" />
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="8,0,0,0">
-              <c:Icon x:Name="Star" Data="{StaticResource IconStar}" IsFilled="True" Width="12" Height="12" Foreground="{DynamicResource WarningBrush}"
-                      Visibility="{Binding IsFavorite, Converter={StaticResource BoolToVisibility}}" Margin="0,0,6,0" />
-              <TextBlock Text="{Binding OutputLabel}" Style="{StaticResource Caption}" Foreground="{DynamicResource MutedBrush}" />
-            </StackPanel>
-            <DockPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0,3,0,0">
+          <StackPanel>
+            <DockPanel>
+              <c:Icon x:Name="Star" DockPanel.Dock="Right" Data="{StaticResource IconStar}" IsFilled="True" Width="12" Height="12" Foreground="{DynamicResource WarningBrush}"
+                      Visibility="{Binding IsFavorite, Converter={StaticResource BoolToVisibility}}" Margin="8,0,0,0" />
+              <c:MatchText Source="{Binding Title}" Matches="{Binding Matches}" FontSize="{StaticResource FontStrong}" FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" />
+            </DockPanel>
+            <DockPanel Margin="0,3,0,0">
+              <TextBlock DockPanel.Dock="Right" Text="{Binding OutputLabel}" Style="{StaticResource Caption}" Foreground="{DynamicResource MutedBrush}" Margin="12,0,0,0" />
               <Border Background="{DynamicResource WarningSoftBrush}" CornerRadius="4" Padding="5,0,5,1" Margin="0,0,6,0"
                       Visibility="{Binding IsWrite, Converter={StaticResource BoolToVisibility}}">
                 <TextBlock Text="Altera dados" FontSize="11" Foreground="{DynamicResource WarningBrush}" />
@@ -70,7 +65,7 @@
                          Visibility="{Binding MatchedAlias, Converter={StaticResource TextVisibility}}" />
               <TextBlock Text="{Binding Summary}" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" />
             </DockPanel>
-          </Grid>
+          </StackPanel>
         </Border>
       </StackPanel>
       <DataTemplate.Triggers>
@@ -414,7 +409,7 @@
           </Grid>
 
           <!-- Revisão de escrita -->
-          <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Visibility="{Binding IsReviewing, Converter={StaticResource BoolToVisibility}}" AutomationProperties.AutomationId="Revisao">
+          <ScrollViewer x:Name="ReviewScroller" VerticalScrollBarVisibility="Auto" Focusable="False" Visibility="{Binding IsReviewing, Converter={StaticResource BoolToVisibility}}" AutomationProperties.AutomationId="Revisao">
             <StackPanel Margin="20,14,18,16">
               <StackPanel Orientation="Horizontal">
                 <c:Icon Data="{StaticResource IconWarning}" Width="20" Height="20" Foreground="{DynamicResource WarningBrush}" Margin="0,0,9,0" />

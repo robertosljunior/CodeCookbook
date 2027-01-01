@@ -322,6 +322,8 @@
         <Setter Property="Width" Value="Auto" />
         <Setter Property="MinWidth" Value="0" />
         <Setter Property="Height" Value="10" />
+        <!-- O estilo do sistema impõe uma altura mínima maior. -->
+        <Setter Property="MinHeight" Value="10" />
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="ScrollBar">

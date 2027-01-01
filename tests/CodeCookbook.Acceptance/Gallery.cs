@@ -6,7 +6,9 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using CodeCookbook.Core.Recipes;
+using CodeCookbook.Testing;
 using CodeCookbook.Windows;
+using CodeCookbook.Windows.Controls;
 using CodeCookbook.Windows.Desktop;
 using CodeCookbook.Windows.Editor;
 using CodeCookbook.Windows.Palette;
@@ -21,38 +23,24 @@ namespace CodeCookbook.Acceptance;
 /// </summary>
 internal static class Gallery
 {
-    public static int Run(string output)
+    public static int Run(string output, string? only)
     {
         Directory.CreateDirectory(output);
-        var failure = 0;
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                Draw(output);
-            }
-            catch (Exception ex)
-            {
-                Console.Error.WriteLine(ex);
-                failure = 1;
-            }
-        });
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-        return failure;
+        UiHost.Invoke(() => Draw(output, only));
+        return 0;
     }
 
-    private static void Draw(string output)
+    private static void Draw(string output, string? only)
     {
-        using var instance = SingleInstance.Acquire($"Galeria.{Guid.NewGuid():N}");
-        using var app = new App(instance, openOnStart: false);
-        app.InitializeComponent();
-
         foreach (var theme in new[] { ThemeChoice.Dark, ThemeChoice.Light })
         {
-            ThemeManager.Apply(theme);
             var suffix = theme == ThemeChoice.Dark ? "escuro" : "claro";
+            if (only is not null && only != suffix)
+            {
+                continue;
+            }
+
+            ThemeManager.Apply(theme);
             DrawPalette(output, suffix);
             DrawOtherWindows(output, suffix);
         }
@@ -61,7 +49,7 @@ internal static class Gallery
     private static void DrawPalette(string output, string suffix)
     {
         using var workspace = new Workspace();
-        var (window, model, _, _) = Palette(workspace, 980, 620);
+        var (window, model, userData, _) = Palette(workspace, 980, 620);
 
         model.IsWelcomeVisible = true;
         model.HotkeyLabel = HotkeyGesture.Default.Label;
@@ -89,7 +77,51 @@ internal static class Gallery
 
         model.Query = "xyzabc";
         Save(window, output, $"07-sem-resultado-{suffix}");
+
+        model.Query = "upsert";
+        Save(window, output, $"10-escrita-{suffix}");
+        Fill(model, ("origem", "stg.pedidos"), ("destino", "curado.pedidos"), ("chaves", "loja_id, pedido_id"), ("atualizar", "status, total"));
+        model.RunPrimaryAsync().Wait();
+        Save(window, output, $"11-revisao-{suffix}");
+        model.Reset();
+
+        model.Query = "carregar tabela";
+        model.Detail!.ShowOptional = true;
+        Fill(model, ("tabela", "bronze.pedidos"), ("limite", "100"));
+        Save(window, output, $"12-mais-opcoes-{suffix}");
+        model.Reset();
+
+        model.Query = "databricks parquet";
+        Fill(model, ("caminho", "Files/vendas/2024"));
+        Save(window, output, $"13-aviso-de-caminho-{suffix}");
+        model.Reset();
+
+        model.Query = "endpoint por dia";
+        Save(window, output, $"14-tsql-{suffix}");
+        model.Reset();
+
+        model.BrowseCatalog.Execute(null);
+        Save(window, output, $"15-todas-{suffix}");
+        window.MorePill.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        Save(window, output, $"16-menu-{suffix}");
+        window.Menu.Close(restoreFocus: false);
+        model.Reset();
+
+        userData.SetFavorite("delta.merge", true);
+        userData.RecordCopy("spark.version");
+        userData.RecordCopy("agg.top");
+        model.Notice = new("recent.json está ilegível e foi ignorado. O arquivo original continua em data.");
+        model.Refresh(keepSelection: false);
+        Save(window, output, $"17-favoritos-e-recentes-{suffix}");
         window.Close();
+
+        var toast = new Toast();
+        toast.Warm();
+        WindowPlacement.Cloak(new WindowInteropHelper(toast).Handle, true);
+        toast.Show("Copiado · PySpark", "Cole com Ctrl + V. Célula PySpark (%%pyspark).", nint.Zero, TimeSpan.FromMinutes(1));
+        toast.BeginAnimation(UIElement.OpacityProperty, null);
+        Save(toast, output, $"18-confirmacao-{suffix}");
+        toast.Close();
 
         var (small, smallModel, _, _) = Palette(workspace, 520, 480);
         smallModel.Query = "duplicadas";
@@ -164,11 +196,12 @@ internal static class Gallery
         TextOptions.SetTextFormattingMode(window, scale < 1.5 ? TextFormattingMode.Display : TextFormattingMode.Ideal);
         Settle(window);
         var root = (FrameworkElement)window.Content;
-        var image = new RenderTargetBitmap((int)(root.ActualWidth * scale), (int)(root.ActualHeight * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+        var size = new Size(root.ActualWidth + root.Margin.Left + root.Margin.Right, root.ActualHeight + root.Margin.Top + root.Margin.Bottom);
+        var image = new RenderTargetBitmap((int)(size.Width * scale), (int)(size.Height * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
         var background = new DrawingVisual();
         using (var context = background.RenderOpen())
         {
-            context.DrawRectangle(window.Background, null, new Rect(0, 0, root.ActualWidth, root.ActualHeight));
+            context.DrawRectangle(window.Background, null, new Rect(size));
         }
 
         image.Render(background);

@@ -34,7 +34,7 @@
       "type": "column",
       "required": true,
       "example": "criado_em",
-      "help": "Prefira colunas de data ou de data e hora. Texto precisa estar como AAAA-MM-DD."
+      "help": "Texto só funciona como AAAA-MM-DD."
     }
   ],
   "variants": [

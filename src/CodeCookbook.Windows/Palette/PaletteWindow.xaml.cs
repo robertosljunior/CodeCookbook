@@ -184,6 +184,10 @@ public partial class PaletteWindow : Window
             (Key.E, ModifierKeys.Control) when viewModel.Detail is not null => Run(() => viewModel.EditRecipe.Execute(null)),
             (Key.Tab, ModifierKeys.Control) => Run(() => viewModel.CycleVariant(1)),
             (Key.Tab, ModifierKeys.Control | ModifierKeys.Shift) => Run(() => viewModel.CycleVariant(-1)),
+            (Key.PageDown, ModifierKeys.None) when viewModel.IsReviewing => Run(ReviewScroller.PageDown),
+            (Key.PageUp, ModifierKeys.None) when viewModel.IsReviewing => Run(ReviewScroller.PageUp),
+            (Key.Down, ModifierKeys.None) when viewModel.IsReviewing && PrimaryAction.IsKeyboardFocused => Run(() => ScrollReview(60)),
+            (Key.Up, ModifierKeys.None) when viewModel.IsReviewing && PrimaryAction.IsKeyboardFocused => Run(() => ScrollReview(-60)),
             (Key.Return, ModifierKeys.None) when !Menu.IsOpen && e.OriginalSource is TextBox { DataContext: FieldViewModel field } => OnFieldEnter(field),
             _ => false,
         };
@@ -194,6 +198,8 @@ public partial class PaletteWindow : Window
         action();
         return true;
     }
+
+    private void ScrollReview(double delta) => ReviewScroller.ScrollToVerticalOffset(ReviewScroller.VerticalOffset + delta);
 
     private bool OnEscape()
     {
@@ -413,6 +419,9 @@ public partial class PaletteWindow : Window
             case nameof(PaletteViewModel.IsAdjusting):
             case nameof(PaletteViewModel.Detail):
                 UpdateLayoutMode();
+                break;
+            case nameof(PaletteViewModel.IsReviewing) when !viewModel.IsReviewing:
+                ReviewScroller.ScrollToTop();
                 break;
             case nameof(PaletteViewModel.HotkeyLabel):
                 WelcomeKeys.ItemsSource = viewModel.HotkeyLabel.Split(" + ");

@@ -21,13 +21,16 @@ public sealed class Draft
 public sealed class FieldViewModel : ObservableObject
 {
     private readonly Action<FieldViewModel> onChanged;
+    private Target target;
     private string text;
     private string? problem;
+    private string? advice;
     private bool isRevealed;
 
-    public FieldViewModel(RecipeParameter parameter, string text, Action<FieldViewModel> onChanged)
+    public FieldViewModel(RecipeParameter parameter, Target target, string text, Action<FieldViewModel> onChanged)
     {
         Parameter = parameter;
+        this.target = target;
         this.text = text;
         this.onChanged = onChanged;
     }
@@ -38,9 +41,12 @@ public sealed class FieldViewModel : ObservableObject
 
     public string Label => Parameter.Label;
 
-    public string Hint => Parameter.Example.Length > 0 ? $"ex.: {Parameter.Example}" : "";
+    public string Hint => Parameter.ExampleFor(target) is { Length: > 0 } example ? $"ex.: {example}" : "";
 
-    public string Help => Parameter.Help;
+    /// <summary>Um aviso sobre o valor digitado ocupa o lugar da ajuda, que já cumpriu o papel dela.</summary>
+    public string Help => advice ?? Parameter.HelpFor(target);
+
+    public bool IsAdvice => advice is not null;
 
     public bool AcceptsList => Parameter.Type == ParameterType.Columns;
 
@@ -64,8 +70,13 @@ public sealed class FieldViewModel : ObservableObject
 
     public bool HasProblem => VisibleProblem is not null;
 
-    internal void SetIssue(ParameterIssue? issue)
+    internal void Apply(Target current, ParameterIssue? issue, ParameterAdvice? note)
     {
+        target = current;
+        advice = note?.Message;
+        Notify(nameof(Hint));
+        Notify(nameof(Help));
+        Notify(nameof(IsAdvice));
         problem = issue?.Message;
         if (issue is null)
         {
@@ -128,7 +139,7 @@ public sealed class DetailViewModel : ObservableObject
         this.draft = draft;
         this.isFavorite = isFavorite;
         var fields = recipe.Parameters
-            .Select(p => new FieldViewModel(p, draft.Values.GetValueOrDefault(p.Id, ""), OnFieldChanged))
+            .Select(p => new FieldViewModel(p, choice.Target, draft.Values.GetValueOrDefault(p.Id, ""), OnFieldChanged))
             .ToList();
         RequiredFields = [.. fields.Where(f => f.Parameter.Required)];
         OptionalFields = [.. fields.Where(f => !f.Parameter.Required)];
@@ -317,7 +328,10 @@ public sealed class DetailViewModel : ObservableObject
     {
         foreach (var field in Fields)
         {
-            field.SetIssue(result.Issues.FirstOrDefault(i => i.ParameterId == field.Id));
+            field.Apply(
+                choice.Target,
+                result.Issues.FirstOrDefault(i => i.ParameterId == field.Id),
+                result.Advices.FirstOrDefault(a => a.ParameterId == field.Id));
         }
     }
 

@@ -66,7 +66,7 @@ public sealed record PlatformInfo(Platform Platform, string Id, string Label);
 public static class Vocabulary
 {
     // O mesmo texto pode ser lakehouse.tabela no Spark. Em T-SQL a primeira parte é sempre um schema.
-    private const string SchemaHelp = "Use schema.tabela. Em lakehouse sem schemas, o schema é dbo.";
+    private const string SchemaHelp = "Use schema.tabela. O schema padrão é dbo.";
 
     public static IReadOnlyList<PlatformInfo> Platforms { get; } =
     [

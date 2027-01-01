@@ -46,7 +46,7 @@
       "type": "columns",
       "required": true,
       "example": "loja_id, pedido_id",
-      "help": "Com o mesmo nome e o mesmo tipo nas duas tabelas."
+      "help": "Mesmo nome e tipo nas duas tabelas."
     }
   ],
   "variants": [
