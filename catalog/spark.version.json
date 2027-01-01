@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "id": "spark.version",
+  "revision": 1,
+  "title": "Ver a versão do Spark",
+  "summary": "Mostra a versão do Spark da sessão atual do notebook.",
+  "category": "exploração",
+  "aliases": [
+    "spark.version",
+    "versão spark",
+    "spark version"
+  ],
+  "tags": [
+    "sessão",
+    "ambiente",
+    "runtime"
+  ],
+  "effect": "read",
+  "parameters": [],
+  "variants": [
+    {
+      "output": "pyspark",
+      "targets": ["fabric.notebook", "databricks.notebook"],
+      "template": "spark.version"
+    },
+    {
+      "output": "scala",
+      "targets": ["fabric.notebook", "databricks.notebook"],
+      "template": "spark.version"
+    }
+  ],
+  "checks": [
+    {
+      "input": {},
+      "expect": {
+        "pyspark": "spark.version",
+        "scala": "spark.version"
+      }
+    }
+  ],
+  "reject": []
+}

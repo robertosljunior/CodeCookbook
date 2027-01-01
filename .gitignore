@@ -1,0 +1,29 @@
+# Compilação
+bin/
+obj/
+artifacts/
+TestResults/
+*.binlog
+
+# Dados pessoais do aplicativo. Nunca versionar.
+data/
+
+# Editores
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.rsuser
+
+# Segredos e configuração pessoal
+.env
+.env.*
+*.pfx
+*.snk
+.claude/settings.local.json
+
+# Sistema
+Thumbs.db
+desktop.ini
+.DS_Store
