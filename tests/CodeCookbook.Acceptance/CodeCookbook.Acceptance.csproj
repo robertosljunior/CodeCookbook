@@ -5,6 +5,7 @@
     <UseWPF>true</UseWPF>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>CodeCookbook.Acceptance</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
     <IsPackable>false</IsPackable>
     <IsTestProject>false</IsTestProject>
     <!-- Ferramenta de console para quem desenvolve. Textos simples e sem localização. -->
