@@ -38,6 +38,7 @@ public partial class PaletteWindow : Window
     private bool isCompact;
     private bool isPlacing;
     private bool isDetailPending;
+    private Size sizeBeforeMove;
 
     public PaletteWindow(PaletteViewModel viewModel)
     {
@@ -49,6 +50,7 @@ public partial class PaletteWindow : Window
         viewModel.PropertyChanged += OnViewModelChanged;
         Menu.Closed += (_, _) => viewModel.CloseMenus();
         SizeChanged += (_, _) => UpdateLayoutMode();
+        AddHandler(CodeView.CopyFailedEvent, new RoutedEventHandler((_, _) => viewModel.Show(new(CodeView.CopyFailedMessage, StatusKind.Problem))));
     }
 
     /// <summary>A pessoa redimensionou a janela. Não é disparado pelo ajuste automático ao monitor.</summary>
@@ -195,6 +197,7 @@ public partial class PaletteWindow : Window
             (Key.Escape, ModifierKeys.None) => OnEscape(),
 
             // Ignora a repetição: segurar as teclas não pode atravessar a revisão de uma escrita.
+            (Key.Return, ModifierKeys.None) when e.IsRepeat => true,
             (Key.Return, ModifierKeys.Control) => e.IsRepeat || Run(() => _ = viewModel.RunPrimaryAsync()),
             (Key.K, ModifierKeys.Control) => Run(viewModel.FocusSearch),
             (Key.D, ModifierKeys.Control) => e.IsRepeat || Run(viewModel.ToggleFavorite),
@@ -204,12 +207,19 @@ public partial class PaletteWindow : Window
             (Key.Tab, ModifierKeys.Control | ModifierKeys.Shift) => Run(() => viewModel.CycleVariant(-1)),
             (Key.PageDown, ModifierKeys.None) when viewModel.IsReviewing => Run(ReviewScroller.PageDown),
             (Key.PageUp, ModifierKeys.None) when viewModel.IsReviewing => Run(ReviewScroller.PageUp),
+            (Key.PageDown, _) when ScrollsPreview => Run(Preview.PageDown),
+            (Key.PageUp, _) when ScrollsPreview => Run(Preview.PageUp),
             (Key.Down, ModifierKeys.None) when viewModel.IsReviewing && PrimaryAction.IsKeyboardFocused => Run(() => ScrollReview(60)),
             (Key.Up, ModifierKeys.None) when viewModel.IsReviewing && PrimaryAction.IsKeyboardFocused => Run(() => ScrollReview(-60)),
             (Key.Return, ModifierKeys.None) when !Menu.IsOpen && e.OriginalSource is TextBox { DataContext: FieldViewModel field } => OnFieldEnter(field),
             _ => false,
         };
     }
+
+    /// <summary>Na busca, Page Down sozinho percorre a lista. Com Ctrl, ou a partir dos campos, rola o código.</summary>
+    private bool ScrollsPreview =>
+        !viewModel.IsReviewing && !Menu.IsOpen
+        && (Keyboard.Modifiers == ModifierKeys.Control || (Keyboard.Modifiers == ModifierKeys.None && !SearchBox.IsKeyboardFocused));
 
     private static bool Run(Action action)
     {
@@ -259,11 +269,11 @@ public partial class PaletteWindow : Window
                 viewModel.MoveSelection(-1);
                 e.Handled = true;
                 break;
-            case Key.PageDown:
+            case Key.PageDown when Keyboard.Modifiers == ModifierKeys.None:
                 viewModel.MoveSelection(6);
                 e.Handled = true;
                 break;
-            case Key.PageUp:
+            case Key.PageUp when Keyboard.Modifiers == ModifierKeys.None:
                 viewModel.MoveSelection(-6);
                 e.Handled = true;
                 break;
@@ -294,6 +304,7 @@ public partial class PaletteWindow : Window
 
     private void FocusSearch(bool selectAll)
     {
+        Menu.Close(restoreFocus: false);
         UpdateLayoutMode();
         SearchBox.Focus();
         Keyboard.Focus(SearchBox);
@@ -327,13 +338,9 @@ public partial class PaletteWindow : Window
         box.BringIntoView();
     }
 
-    private void OnSearchFocused(object sender, KeyboardFocusChangedEventArgs e)
-    {
-        if (!viewModel.IsReviewing)
-        {
-            viewModel.IsAdjusting = false;
-        }
-    }
+    private void OnSearchFocused(object sender, KeyboardFocusChangedEventArgs e) => viewModel.LeaveDetail();
+
+    private void OnBackClick(object sender, RoutedEventArgs e) => viewModel.FocusSearch();
 
     private void OnFieldEntered(object sender, KeyboardFocusChangedEventArgs e) => viewModel.IsAdjusting = true;
 
@@ -366,7 +373,22 @@ public partial class PaletteWindow : Window
         }
     }
 
+    /// <summary>
+    /// As linhas não recebem foco, então o WPF não as seleciona com o clique. O foco volta para a busca, e Enter
+    /// passa a usar a linha escolhida.
+    /// </summary>
+    private void OnResultPressed(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is ListBoxItem { DataContext: ResultItem item })
+        {
+            viewModel.Selected = item;
+            SearchBox.Focus();
+        }
+    }
+
     private void OnResultDoubleClick(object sender, MouseButtonEventArgs e) => _ = viewModel.UseSelectionAsync();
+
+    private void OnPreviewScrolled(object sender, ScrollChangedEventArgs e) => viewModel.IsCodeCut = e.ExtentHeight > e.ViewportHeight + 1;
 
     /// <summary>O foco fica na busca, então a mudança de seleção precisa ser anunciada ao leitor de tela.</summary>
     private void Announce(string text)
@@ -452,8 +474,14 @@ public partial class PaletteWindow : Window
                 UpdateLayoutMode();
                 ShowDetailAfterList();
                 break;
-            case nameof(PaletteViewModel.IsReviewing) when !viewModel.IsReviewing:
-                ReviewScroller.ScrollToTop();
+            case nameof(PaletteViewModel.IsReviewing):
+                // Durante a revisão, Tab circula entre as ações dela e não cai na busca, que a encerraria.
+                SearchBox.IsTabStop = !viewModel.IsReviewing;
+                if (!viewModel.IsReviewing)
+                {
+                    ReviewScroller.ScrollToTop();
+                }
+
                 break;
             case nameof(PaletteViewModel.HotkeyLabel):
                 WelcomeKeys.ItemsSource = viewModel.HotkeyLabel.Split(" + ");
@@ -493,24 +521,30 @@ public partial class PaletteWindow : Window
     /// </summary>
     private void UpdateLayoutMode()
     {
+        // Uma faixa de aviso ocupa o mesmo espaço que faltaria em uma janela mais baixa.
+        var height = ActualHeight - NoticeArea.ActualHeight;
         var fieldRows = ((viewModel.ShownDetail?.RequiredFields.Count ?? 0) + 1) / 2;
         var stackedHeight = HeightWithoutFields + (fieldRows * FieldRowHeight);
-        var isShort = ActualHeight > 0 && ActualHeight < stackedHeight;
+        var isShort = height > 0 && height < stackedHeight;
         isCompact = ActualWidth > 0 && ActualWidth < CompactWidth;
 
         // Esc volta para a busca e traz a lista e os filtros de volta.
         var isFilling = viewModel.Detail is not null && viewModel.IsAdjusting && (isCompact || isShort);
         ListPane.Visibility = isFilling ? Visibility.Collapsed : Visibility.Visible;
+        BackButton.Visibility = isFilling ? Visibility.Visible : Visibility.Collapsed;
+        SearchIcon.Visibility = isFilling ? Visibility.Collapsed : Visibility.Visible;
         ListColumn.Width = isFilling ? new GridLength(0)
             : isCompact ? new GridLength(1, GridUnitType.Star)
             : new GridLength(Math.Clamp(ActualWidth * 0.36, 290, 420));
         DetailColumn.Width = isFilling || !isCompact ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
         FilterRow.Visibility = isFilling ? Visibility.Collapsed : Visibility.Visible;
         SummaryText.MaxHeight = isFilling ? 0 : 58;
-        BadgeRow.Visibility = isFilling && ActualHeight < TinyHeight ? Visibility.Collapsed : Visibility.Visible;
+
+        // O selo de uma escrita fica sempre à vista. Os demais cedem a linha ao código.
+        BadgeRow.Visibility = isFilling && height < TinyHeight && viewModel.ShownDetail is not { IsWrite: true } ? Visibility.Collapsed : Visibility.Visible;
 
         var isSideBySide = isFilling && isShort && viewModel.ShownDetail is { HasFields: true }
-            && (ActualWidth >= SideBySideWidth || ActualHeight < stackedHeight - HeightFreedByFocus);
+            && (ActualWidth >= SideBySideWidth || height < stackedHeight - HeightFreedByFocus);
         Grid.SetRow(FieldScroller, isSideBySide ? 3 : 2);
         Grid.SetColumnSpan(FieldScroller, isSideBySide ? 1 : 2);
         Grid.SetColumn(PreviewPane, isSideBySide ? 1 : 0);
@@ -521,6 +555,8 @@ public partial class PaletteWindow : Window
             : isShort && !isFilling ? 0
             : Math.Max(110, MainArea.ActualHeight * 0.48);
     }
+
+    private void OnNoticeSizeChanged(object sender, SizeChangedEventArgs e) => UpdateLayoutMode();
 
     private void Place(OpenSource source)
     {
@@ -545,13 +581,20 @@ public partial class PaletteWindow : Window
 
     private nint OnWindowMessage(nint hwnd, int message, nint wParam, nint lParam, ref bool handled)
     {
+        const int WmEnterSizeMove = 0x0231;
         const int WmExitSizeMove = 0x0232;
         const int WmDisplayChange = 0x007E;
         switch (message)
         {
+            case WmEnterSizeMove:
+                sizeBeforeMove = new(ActualWidth, ActualHeight);
+                break;
+
+            // Arrastar a janela também termina aqui. Em um monitor pequeno, onde ela foi reduzida para caber,
+            // só mover não pode virar o tamanho preferido.
             case WmExitSizeMove when !isPlacing && IsVisible:
                 var size = new Size(ActualWidth, ActualHeight);
-                if (Math.Abs(size.Width - PreferredSize.Width) > 1 || Math.Abs(size.Height - PreferredSize.Height) > 1)
+                if (Math.Abs(size.Width - sizeBeforeMove.Width) > 1 || Math.Abs(size.Height - sizeBeforeMove.Height) > 1)
                 {
                     PreferredSize = size;
                     Resized?.Invoke(this, size);

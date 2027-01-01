@@ -8,10 +8,12 @@
   <SolidColorBrush x:Key="StrongBrush" Color="#6B7683" />
   <SolidColorBrush x:Key="TextBrush" Color="#EAEEF1" />
   <SolidColorBrush x:Key="MutedBrush" Color="#B0BAC4" />
-  <SolidColorBrush x:Key="FaintBrush" Color="#8F9AA6" />
+  <SolidColorBrush x:Key="FaintBrush" Color="#96A1AD" />
   <SolidColorBrush x:Key="AccentBrush" Color="#4ADBA5" />
   <SolidColorBrush x:Key="AccentHoverBrush" Color="#6BE5B7" />
   <SolidColorBrush x:Key="AccentSoftBrush" Color="#1D3A30" />
+  <!-- Contorno da linha selecionada. No alto contraste o fundo sozinho não a distingue. -->
+  <SolidColorBrush x:Key="SelectedEdgeBrush" Color="Transparent" />
   <SolidColorBrush x:Key="OnAccentBrush" Color="#07261B" />
   <SolidColorBrush x:Key="WarningBrush" Color="#F6B95A" />
   <SolidColorBrush x:Key="WarningHoverBrush" Color="#FFCB7A" />
@@ -24,8 +26,8 @@
   <SolidColorBrush x:Key="SyntaxFunctionBrush" Color="#D7B3FF" />
   <SolidColorBrush x:Key="SyntaxStringBrush" Color="#F0C38A" />
   <SolidColorBrush x:Key="SyntaxNumberBrush" Color="#FF9E7D" />
-  <SolidColorBrush x:Key="SyntaxCommentBrush" Color="#8F9AA6" />
+  <SolidColorBrush x:Key="SyntaxCommentBrush" Color="#96A1AD" />
   <SolidColorBrush x:Key="SyntaxIdentifierBrush" Color="#8FE0C0" />
-  <SolidColorBrush x:Key="SyntaxEscapeBrush" Color="#7D8894" />
+  <SolidColorBrush x:Key="SyntaxEscapeBrush" Color="#96A1AD" />
   <SolidColorBrush x:Key="SelectionBrush" Color="#3B7F68" />
 </ResourceDictionary>

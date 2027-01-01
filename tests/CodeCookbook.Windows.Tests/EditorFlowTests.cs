@@ -152,7 +152,7 @@ public sealed class EditorFlowTests : IDisposable
     public void Receita_recem_salva_aparece_mesmo_com_nome_de_filtro_no_titulo(string title)
     {
         var recipe = Save(title, "x = 1");
-        session.Palette.Reveal(recipe);
+        session.Palette.Reveal(new(recipe, ""));
         Assert.Equal(recipe.Id, session.Palette.Selected?.Recipe.Id);
     }
 

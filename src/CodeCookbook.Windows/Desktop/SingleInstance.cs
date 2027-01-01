@@ -27,6 +27,7 @@ public sealed class SingleInstance : IDisposable
     /// A criação do evento nomeado é atômica no sistema: entre duas inicializações simultâneas, só uma
     /// recebe <c>createdNew</c>. O prefixo Local restringe o nome à sessão atual.
     /// </summary>
+    /// <exception cref="UnauthorizedAccessException">A outra instância foi aberta como administrador.</exception>
     public static SingleInstance Acquire(string name = DefaultName)
     {
         var prefix = $@"Local\{name}.{Environment.UserName}";

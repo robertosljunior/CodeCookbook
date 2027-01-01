@@ -96,7 +96,7 @@
       "Chaves e campos têm o mesmo tipo nas duas tabelas. Com tipos diferentes, o comando pode falhar ou tratar '1' e '01' como a mesma chave.",
       "As colunas obrigatórias do destino estão entre as chaves ou os campos a atualizar."
     ],
-    "warning": "O aplicativo não lê suas tabelas, então não confirma esses pontos. Atualizar por chave também não resolve a ordem de eventos CDC: uma versão antiga na origem substitui a mais nova.",
+    "warning": "O aplicativo não lê suas tabelas. Confira os pontos abaixo antes de copiar. Atualizar por chave também não resolve a ordem de eventos CDC: uma versão antiga na origem substitui a mais nova.",
     "diagnostic": {
       "title": "Procurar chaves repetidas ou nulas",
       "summary": "Só lê as duas tabelas. Um resultado vazio vale para o momento da consulta e não confere tipos nem colunas obrigatórias.",

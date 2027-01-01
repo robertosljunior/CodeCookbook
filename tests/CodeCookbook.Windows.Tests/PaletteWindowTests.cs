@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -6,6 +7,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using CodeCookbook.Core.Recipes;
 using CodeCookbook.Testing;
+using CodeCookbook.Windows.Controls;
 using CodeCookbook.Windows.Desktop;
 using CodeCookbook.Windows.Palette;
 
@@ -98,13 +100,142 @@ public sealed class PaletteWindowTests : IDisposable
 
             Assert.True(Bounds(window.DetailPane, window).Contains(Bounds(window.PreviewPane, window)), $"{item.Title}: código cortado");
             Assert.True(window.Preview.ActualHeight >= 50, $"{item.Title}: {window.Preview.ActualHeight:0} de altura para o código");
+            Assert.True(Fits(window.PrimaryAction), $"{item.Title}: botão principal cortado");
+            Assert.True(window.ListPane.IsVisible || Fits(window.BackButton), $"{item.Title}: sem botão para voltar à lista");
+            Assert.Equal(item.Recipe.Effect == Effect.Write || height >= 400, window.BadgeRow.IsVisible);
+
+            // Um campo opcional também precisa poder ser alcançado.
+            palette.Detail.ShowOptional = true;
+            Settle(window);
+            foreach (var box in Descendants<TextBox>(window.FieldScroller).Where(b => b.DataContext is FieldViewModel))
+            {
+                box.BringIntoView();
+                Settle(window);
+                Assert.True(Bounds(window.FieldScroller, window).Contains(Bounds(box, window)), $"{item.Title}: {((FieldViewModel)box.DataContext).Label} fora da tela");
+            }
+
             palette.Back();
             Settle(window);
             recipes++;
         }
 
         Assert.Equal(11, recipes);
+
+        bool Fits(FrameworkElement element) => element.IsVisible && Bounds(window.Root, window).Contains(Bounds(element, window));
     });
+
+    [Theory]
+    [InlineData(1120, 720)]
+    [InlineData(667, 338)]
+    public void Revisao_da_escrita_pode_ser_lida_ate_o_fim_sem_mouse(double width, double height) => Run((session, window) =>
+    {
+        (window.Width, window.Height) = (width, height);
+        session.Search("upsert");
+        session.Choose(Output.SparkSql);
+        foreach (var (id, text) in new[] { ("origem", "stg.pedidos"), ("destino", "curado.pedidos"), ("chaves", "id"), ("atualizar", "a, b, c, d, e, f, g, h") })
+        {
+            session.Fill(id, text);
+        }
+
+        _ = session.Palette.RunPrimaryAsync();
+        Settle(window);
+        Assert.True(session.Palette.IsReviewing);
+        Assert.False(window.SearchBox.IsTabStop);
+        Assert.Same(window.PrimaryAction, FocusManager.GetFocusedElement(window));
+        Assert.True(Bounds(window.Root, window).Contains(Bounds(window.PrimaryAction, window)), "botão cortado");
+
+        // O texto inteiro cabe na própria caixa, então só a revisão rola. Page Down chega ao fim.
+        var writing = Descendants<CodeView>(window.ReviewScroller).First(v => v.Text.StartsWith("MERGE INTO", StringComparison.Ordinal));
+        Assert.True(writing.ExtentHeight <= writing.ViewportHeight + 1, $"{writing.ExtentHeight:0} de código em {writing.ViewportHeight:0}");
+        Assert.True(writing.ExtentWidth <= writing.ViewportWidth + 1, $"{writing.ExtentWidth:0} de largura em {writing.ViewportWidth:0}");
+        for (var page = 0; page < 40; page++)
+        {
+            Press(window, Key.PageDown);
+        }
+
+        Settle(window);
+        Assert.Equal(window.ReviewScroller.ScrollableHeight, window.ReviewScroller.VerticalOffset, 1.0);
+        session.Palette.Back();
+        Assert.True(window.SearchBox.IsTabStop);
+    });
+
+    [Fact]
+    public void Clique_escolhe_a_linha_e_dois_cliques_usam_a_linha_clicada() => Run((session, window) =>
+    {
+        session.Palette.BrowseCatalog.Execute(null);
+        Settle(window);
+        var target = session.Palette.Results.Single(r => r.Recipe.Id == "spark.version");
+        Assert.NotSame(target, session.Palette.Selected);
+        window.ResultList.ScrollIntoView(target);
+        Settle(window);
+
+        var row = (ListBoxItem)window.ResultList.ItemContainerGenerator.ContainerFromItem(target);
+        row.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.PreviewMouseLeftButtonDownEvent });
+        Assert.Same(target, session.Palette.Selected);
+        Assert.Same(window.SearchBox, FocusManager.GetFocusedElement(window));
+        Assert.Empty(session.Clipboard.Texts);
+
+        row.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Control.MouseDoubleClickEvent });
+        Assert.Equal("spark.version", Assert.Single(session.Clipboard.Texts));
+    });
+
+    [Fact]
+    public void Segurar_Enter_nao_atravessa_os_campos_nem_a_revisao() => Run((session, window) =>
+    {
+        session.Search("upsert");
+        foreach (var (id, text) in new[] { ("origem", "stg.pedidos"), ("destino", "curado.pedidos"), ("chaves", "id"), ("atualizar", "status") })
+        {
+            session.Fill(id, text);
+        }
+
+        _ = session.Palette.RunPrimaryAsync();
+        Settle(window);
+        Assert.True(session.Palette.IsReviewing);
+        Assert.True(Press(window, Key.Return, isRepeat: true));
+        Assert.Empty(session.Clipboard.Texts);
+    });
+
+    [Fact]
+    public void Faixa_de_aviso_nao_esconde_o_codigo_em_tela_baixa() => Run((session, window) =>
+    {
+        (window.Width, window.Height) = (894, 560);
+        session.Search("duplicadas");
+        session.Palette.Notice = new(
+            "Ctrl + Alt + Espaço já está em uso por outro programa. Escolha outra combinação nas preferências. Enquanto isso, abra pelo ícone da bandeja.",
+            "Escolher atalho");
+        _ = session.Palette.UseSelectionAsync();
+        Settle(window);
+        Assert.True(window.NoticeArea.ActualHeight > 40, $"{window.NoticeArea.ActualHeight:0}");
+        Assert.True(window.Preview.ActualHeight >= 50, $"{window.Preview.ActualHeight:0} de altura para o código, com {window.NoticeArea.ActualHeight:0} de aviso");
+        Assert.True(Bounds(window.DetailPane, window).Contains(Bounds(window.PreviewPane, window)));
+    });
+
+    [Fact]
+    public void Codigo_maior_que_a_area_e_rolado_pelo_teclado_e_o_rodape_explica() => Run((session, window) =>
+    {
+        (window.Width, window.Height) = (894, 456);
+        session.Search("colunas nulos");
+        session.Choose(Output.TSql);
+        session.Fill("tabela", "dbo.pedidos");
+        session.Fill("colunas", "a, b, c, d, e, f, g, h, i, j, k, l");
+        window.Preview.Focus();
+        Settle(window);
+        Assert.True(session.Palette.IsCodeCut);
+        Assert.Contains(session.Palette.Hints, h => h.Label == "Rolar o código");
+        Assert.Equal(0, window.Preview.VerticalOffset);
+        Press(window, Key.PageDown);
+        Settle(window);
+        Assert.True(window.Preview.VerticalOffset > 0);
+    });
+
+    /// <summary>Passa pelo mesmo tratamento de uma tecla de verdade. Verdadeiro quando a janela a consumiu.</summary>
+    private static bool Press(PaletteWindow window, Key key, bool isRepeat = false)
+    {
+        var args = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(window)!, 0, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+        typeof(KeyEventArgs).GetMethod("SetRepeat", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(args, [isRepeat]);
+        window.RaiseEvent(args);
+        return args.Handled;
+    }
 
     private static Rect Bounds(FrameworkElement element, Visual within) =>
         element.TransformToAncestor(within).TransformBounds(new Rect(element.RenderSize));

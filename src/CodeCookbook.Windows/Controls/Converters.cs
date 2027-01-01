@@ -41,6 +41,10 @@ public sealed class HasTextConverter : OneWayConverter
 /// <summary>Altura disponível menos uma margem, para um conteúdo que preenche a janela e rola quando não cabe.</summary>
 public sealed class FillHeightConverter : OneWayConverter
 {
-    public override object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
-        value is double height && double.TryParse(parameter as string, CultureInfo.InvariantCulture, out var margin) ? Math.Max(0, height - margin) : 0.0;
+    public override object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        // "margem" ou "margem|mínimo".
+        var parts = (parameter as string ?? "0").Split('|').Select(p => double.Parse(p, CultureInfo.InvariantCulture)).ToArray();
+        return value is double height ? Math.Max(parts.ElementAtOrDefault(1), height - parts[0]) : parts.ElementAtOrDefault(1);
+    }
 }

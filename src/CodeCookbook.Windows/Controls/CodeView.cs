@@ -30,6 +30,19 @@ public sealed class CodeView : TextBox
     public static readonly DependencyProperty PreviewProperty = DependencyProperty.Register(
         nameof(Preview), typeof(CodePreview), typeof(CodeView), new PropertyMetadata(null, static (d, _) => ((CodeView)d).ShowPreview()));
 
+    /// <summary>
+    /// Mostra o código inteiro, com quebra de linha e sem rolagem própria. Na revisão de uma escrita, quem usa
+    /// só o teclado lê tudo rolando a página.
+    /// </summary>
+    public static readonly DependencyProperty ShowsEverythingProperty = DependencyProperty.Register(
+        nameof(ShowsEverything), typeof(bool), typeof(CodeView), new PropertyMetadata(false, static (d, _) => ((CodeView)d).ShowPreview()));
+
+    /// <summary>A área de transferência estava ocupada. A janela mostra o aviso onde mostra os demais.</summary>
+    public static readonly RoutedEvent CopyFailedEvent = EventManager.RegisterRoutedEvent(
+        "CopyFailed", RoutingStrategy.Bubble, typeof(RoutedEventHandler), typeof(CodeView));
+
+    public const string CopyFailedMessage = "Outro programa está usando a área de transferência. O trecho não foi copiado.";
+
     private CodeLayer? layer;
 
     public CodeView()
@@ -44,6 +57,12 @@ public sealed class CodeView : TextBox
     {
         get => (CodePreview?)GetValue(PreviewProperty);
         set => SetValue(PreviewProperty, value);
+    }
+
+    public bool ShowsEverything
+    {
+        get => (bool)GetValue(ShowsEverythingProperty);
+        set => SetValue(ShowsEverythingProperty, value);
     }
 
     internal IReadOnlyList<CodeSegment> Segments { get; private set; } = [];
@@ -67,7 +86,7 @@ public sealed class CodeView : TextBox
 
         // SQL dentro de uma linha Python fica longo por natureza. Quebrar só na tela evita rolagem lateral
         // e não muda o texto copiado. Nas demais saídas a indentação importa, então não há quebra.
-        TextWrapping = Preview?.Output == Output.PythonSql ? TextWrapping.Wrap : TextWrapping.NoWrap;
+        TextWrapping = ShowsEverything || Preview?.Output == Output.PythonSql ? TextWrapping.Wrap : TextWrapping.NoWrap;
         HorizontalScrollBarVisibility = TextWrapping == TextWrapping.Wrap ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
         Text = text;
     }
@@ -80,7 +99,15 @@ public sealed class CodeView : TextBox
         {
             var window = Window.GetWindow(this);
             var owner = window is null ? nint.Zero : new System.Windows.Interop.WindowInteropHelper(window).Handle;
-            _ = new ClipboardWriter(owner).SetTextAsync(text);
+            _ = CopyAsync(new ClipboardWriter(owner), text);
+        }
+    }
+
+    private async Task CopyAsync(ClipboardWriter clipboard, string text)
+    {
+        if (!await clipboard.SetTextAsync(text))
+        {
+            RaiseEvent(new RoutedEventArgs(CopyFailedEvent, this));
         }
     }
 }
@@ -202,8 +229,9 @@ public sealed class CodeLayer : FrameworkElement
 
         using var context = drawing.RenderOpen();
 
-        // A área visível exclui as barras de rolagem, que não têm fundo próprio.
-        context.PushClip(new RectangleGeometry(new Rect(0, 0, now.Width, now.Height)));
+        // A área visível exclui as barras de rolagem, que não têm fundo próprio. A folga à direita é para a
+        // última letra de uma linha quebrada, que pode passar uma fração de pixel da largura medida pela caixa.
+        context.PushClip(new RectangleGeometry(new Rect(0, 0, now.Width + (box.TextWrapping == TextWrapping.Wrap ? 3 : 0), now.Height)));
         var typeface = new Typeface(box.FontFamily, box.FontStyle, box.FontWeight, box.FontStretch);
         var isComplete = true;
         foreach (var (start, end, place) in VisibleLines(now.Height))
@@ -242,7 +270,8 @@ public sealed class CodeLayer : FrameworkElement
                     yield break;
                 }
 
-                var stop = box.TextWrapping == TextWrapping.NoWrap || place.IsEmpty ? end : EndOfRow(start, end, place.Top);
+                // Uma linha vazia não tem onde quebrar. Procurar o fim dela leria além do texto.
+                var stop = box.TextWrapping == TextWrapping.NoWrap || place.IsEmpty || start >= end ? end : EndOfRow(start, end, place.Top);
                 yield return (start, stop, place);
                 start = stop;
             }

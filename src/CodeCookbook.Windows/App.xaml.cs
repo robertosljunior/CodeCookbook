@@ -27,10 +27,11 @@ public sealed partial class App : Application, IDisposable
     private GlobalHotkey hotkey = null!;
     private PaletteViewModel viewModel = null!;
     private PaletteWindow palette = null!;
-    private TrayIcon tray = null!;
+    private TrayIcon? tray;
     private Toast toast = null!;
     private EditorWindow? editor;
     private PreferencesWindow? preferences;
+    private bool isExitRequested;
 
     public App(SingleInstance instance, bool openOnStart)
     {
@@ -98,7 +99,7 @@ public sealed partial class App : Application, IDisposable
         var isFirstRun = !folder.ExistedAtStartup;
         if (hotkeyProblem is not null)
         {
-            viewModel.Notice = new($"{hotkeyProblem} Abra pelo ícone da bandeja ou escolha outro atalho.", "Escolher atalho", new(OpenPreferences));
+            viewModel.Notice = new($"{hotkeyProblem} Enquanto isso, abra pelo ícone da bandeja.", "Escolher atalho", new(OpenPreferences));
         }
         else if (!folder.IsWritable)
         {
@@ -149,7 +150,8 @@ public sealed partial class App : Application, IDisposable
         var monitor = NativeMethods.MonitorFromWindow(palette.Handle, NativeMethods.MonitorDefaultToNearest);
         var problem = viewModel.Status;
         palette.HideAndReturnFocus();
-        toast.Show($"Copiado · {copied.OutputLabel}", problem?.Text ?? $"Cole com Ctrl + V. {copied.PasteHint}.", monitor, problem is null ? ShortNotice : LongNotice);
+        var hint = copied.PasteHint.Length > 0 ? $"Cole com Ctrl + V. {copied.PasteHint}." : "Cole com Ctrl + V.";
+        toast.Show($"Copiado · {copied.OutputLabel}", problem?.Text ?? hint, monitor, problem is null ? ShortNotice : LongNotice);
     }
 
     // ---------------------------------------------------------------- editor
@@ -167,8 +169,10 @@ public sealed partial class App : Application, IDisposable
         var monitor = MonitorForNewWindow();
         palette.Suspend();
 
+        isExitRequested = false;
         var model = new EditorViewModel(library, request, userData.Settings.Preference.Output);
-        Recipe? saved = null;
+        model.StayRequested += (_, _) => isExitRequested = false;
+        SavedRecipe? saved = null;
         model.Saved += (_, recipe) => saved = recipe;
         model.Deleted += (_, recipe) => userData.Forget(recipe.Id);
         editor = new EditorWindow(model);
@@ -177,6 +181,13 @@ public sealed partial class App : Application, IDisposable
             editor = null;
             if (IsExiting)
             {
+                return;
+            }
+
+            if (isExitRequested)
+            {
+                // A pessoa já tinha escolhido Sair e acabou de responder à pergunta do editor.
+                Dispatcher.InvokeAsync(Exit);
                 return;
             }
 
@@ -252,7 +263,7 @@ public sealed partial class App : Application, IDisposable
         ThemeManager.Apply(userData.Settings.Theme);
         palette.HideWhenInactive = userData.Settings.HideWhenInactive;
         viewModel.HotkeyLabel = hotkey.Current?.Label ?? "";
-        tray.Describe(hotkey.Current?.Label);
+        tray?.Describe(hotkey.Current?.Label);
         if (hotkey.Current is not null && viewModel.Notice?.ActionLabel == "Escolher atalho")
         {
             viewModel.Notice = null;
@@ -265,6 +276,12 @@ public sealed partial class App : Application, IDisposable
 
     private new void Exit()
     {
+        if (IsExiting)
+        {
+            return;
+        }
+
+        isExitRequested = true;
         if (editor is { } open && !TryClose(open))
         {
             return;
@@ -302,6 +319,18 @@ public sealed partial class App : Application, IDisposable
     private void OnUnexpectedError(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
         e.Handled = true;
+        if (tray is null)
+        {
+            // Sem o ícone não haveria como usar nem como encerrar o aplicativo.
+            MessageBox.Show(
+                $"O CodeCookbook não conseguiu abrir ({e.Exception.GetType().Name}). Seus arquivos não foram alterados.",
+                "CodeCookbook", MessageBoxButton.OK, MessageBoxImage.Error);
+            IsExiting = true;
+            Dispose();
+            Shutdown(1);
+            return;
+        }
+
         var answer = MessageBox.Show(
             $"Algo inesperado aconteceu ({e.Exception.GetType().Name}).\n\nContinuar usando o CodeCookbook? Escolha Não para encerrar.",
             "CodeCookbook", MessageBoxButton.YesNo, MessageBoxImage.Warning);

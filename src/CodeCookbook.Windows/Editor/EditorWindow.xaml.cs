@@ -5,6 +5,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using CodeCookbook.Core.Recipes;
+using CodeCookbook.Windows.Controls;
 using RecipeText = CodeCookbook.Core.Recipes.Template;
 
 namespace CodeCookbook.Windows.Editor;
@@ -14,6 +15,8 @@ public partial class EditorWindow : Window
 {
     private readonly EditorViewModel viewModel;
     private bool mayClose;
+    private bool isEnterTyping;
+    private IInputElement? focusBeforeQuestion;
 
     public EditorWindow(EditorViewModel viewModel)
     {
@@ -26,6 +29,7 @@ public partial class EditorWindow : Window
         viewModel.CodeEditsRequested += (_, edits) => ApplyEdits(edits);
         viewModel.FocusRequested += (_, name) => Dispatcher.InvokeAsync(() => FocusOn(name), DispatcherPriority.Loaded);
         viewModel.PropertyChanged += OnViewModelChanged;
+        AddHandler(CodeView.CopyFailedEvent, new RoutedEventHandler((_, _) => viewModel.Show(CodeView.CopyFailedMessage)));
         UpdateResultColumn();
         Loaded += (_, _) => FocusOn(viewModel.Title.Length == 0 || viewModel.IsExisting ? nameof(EditorViewModel.Title) : nameof(EditorViewModel.Code));
     }
@@ -49,7 +53,13 @@ public partial class EditorWindow : Window
         base.OnClosing(e);
         if (!mayClose && !viewModel.ConfirmClose(ForceClose))
         {
+            // "Sair" na bandeja também passa por aqui, e a pergunta precisa aparecer.
             e.Cancel = true;
+            if (WindowState == WindowState.Minimized)
+            {
+                WindowState = WindowState.Normal;
+            }
+
             Activate();
         }
     }
@@ -60,6 +70,18 @@ public partial class EditorWindow : Window
         if (e.Handled)
         {
             return;
+        }
+
+        if (e.Key == Key.Return)
+        {
+            // Segurar a tecla só repete o Enter dentro do código. Fora dele, a repetição confirmaria a pergunta
+            // que o primeiro Enter abriu ou quebraria a linha no código que acabou de receber o foco.
+            isEnterTyping = e.IsRepeat ? isEnterTyping : CodeBox.IsKeyboardFocused;
+            if (e.IsRepeat && !isEnterTyping)
+            {
+                e.Handled = true;
+                return;
+            }
         }
 
         switch (e.Key, Keyboard.Modifiers)
@@ -153,9 +175,17 @@ public partial class EditorWindow : Window
 
     private void OnQuestionChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
-        if (e.NewValue is true)
+        if (e.NewValue is false)
         {
-            Dispatcher.InvokeAsync(QuestionConfirm.Focus, DispatcherPriority.Loaded);
+            // Quem desiste continua de onde estava.
+            focusBeforeQuestion?.Focus();
+            focusBeforeQuestion = null;
+        }
+        else
+        {
+            focusBeforeQuestion = FocusManager.GetFocusedElement(this);
+            var button = viewModel.Question is { IsDestructive: true } ? QuestionDismiss : QuestionConfirm;
+            Dispatcher.InvokeAsync(button.Focus, DispatcherPriority.Loaded);
         }
     }
 

@@ -204,7 +204,12 @@ public sealed class NewParameter : ObservableObject
 }
 
 /// <summary>Pergunta que precisa de resposta antes de continuar, mostrada dentro da própria janela.</summary>
-public sealed record Question(string Title, string Message, string ConfirmLabel, ActionCommand Confirm, string? AlternativeLabel, ActionCommand? Alternative, ActionCommand Dismiss);
+/// <param name="IsDestructive">A confirmação não pode ser desfeita, então o foco começa em Voltar.</param>
+public sealed record Question(
+    string Title, string Message, string ConfirmLabel, ActionCommand Confirm, string? AlternativeLabel, ActionCommand? Alternative, ActionCommand Dismiss, bool IsDestructive = false);
+
+/// <summary>Receita gravada, com um aviso quando a gravação teve algo que a pessoa precisa saber.</summary>
+public sealed record SavedRecipe(Recipe Recipe, string Note);
 
 /// <summary>
 /// Edição de uma receita pessoal. Uma receita distribuída sempre vira uma cópia com identificador próprio,
@@ -277,7 +282,10 @@ public sealed class EditorViewModel : ObservableObject
         NotifyVariant();
     }
 
-    public event EventHandler<Recipe>? Saved;
+    public event EventHandler<SavedRecipe>? Saved;
+
+    /// <summary>A pessoa desistiu de fechar, ou a gravação pedida ao fechar não deu certo.</summary>
+    public event EventHandler? StayRequested;
 
     public event EventHandler<Recipe>? Deleted;
 
@@ -523,7 +531,7 @@ public sealed class EditorViewModel : ObservableObject
             return false;
         }
 
-        Saved?.Invoke(this, recipe);
+        Saved?.Invoke(this, new(recipe, result.Message));
         return true;
     }
 
@@ -538,13 +546,23 @@ public sealed class EditorViewModel : ObservableObject
         Question = new(
             "Salvar antes de fechar?",
             "As alterações desta receita ainda não foram salvas.",
-            "Salvar", new(() => Save()),
+            "Salvar", new(() =>
+            {
+                if (!Save())
+                {
+                    StayRequested?.Invoke(this, EventArgs.Empty);
+                }
+            }),
             "Descartar", new(() =>
             {
                 Question = null;
                 close();
             }),
-            new(() => Question = null));
+            new(() =>
+            {
+                Question = null;
+                StayRequested?.Invoke(this, EventArgs.Empty);
+            }));
         return false;
     }
 
@@ -565,7 +583,10 @@ public sealed class EditorViewModel : ObservableObject
             }
         }),
         null, null,
-        new(() => Question = null));
+        new(() => Question = null),
+        IsDestructive: true);
+
+    public void Show(string problem) => Status = problem;
 
     /// <summary>A primeira versão que não pode ser salva e o motivo.</summary>
     private (VariantDraft? Variant, string? Problem) FindCodeProblem()

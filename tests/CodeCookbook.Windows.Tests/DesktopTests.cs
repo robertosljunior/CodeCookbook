@@ -1,3 +1,5 @@
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Windows.Input;
 using CodeCookbook.Testing;
 using CodeCookbook.Windows.Controls;
@@ -103,6 +105,41 @@ public sealed class DesktopTests
             Assert.True(attempt < 40, "O nome da instância não foi liberado.");
             await Task.Delay(50, TestContext.Current.CancellationToken);
         }
+    }
+
+    [Fact]
+    public async Task Inicializacoes_simultaneas_deixam_so_uma_instancia()
+    {
+        var name = $"CodeCookbook.teste.{Guid.NewGuid():N}";
+        using var ready = new ManualResetEventSlim();
+        var starts = Enumerable.Range(0, 16).Select(_ => Task.Factory.StartNew(
+            () =>
+            {
+                ready.Wait(TestContext.Current.CancellationToken);
+                return SingleInstance.Acquire(name);
+            },
+            TestContext.Current.CancellationToken, TaskCreationOptions.LongRunning, TaskScheduler.Default)).ToList();
+        ready.Set();
+        var instances = await Task.WhenAll(starts);
+        try
+        {
+            Assert.Single(instances, i => i.IsFirst);
+        }
+        finally
+        {
+            Array.ForEach(instances, i => i.Dispose());
+        }
+    }
+
+    /// <summary>Um evento que esta conta só pode esperar equivale ao criado por quem abriu como administrador.</summary>
+    [Fact]
+    public void Instancia_aberta_como_administrador_e_percebida()
+    {
+        var name = $"CodeCookbook.teste.{Guid.NewGuid():N}";
+        var security = new EventWaitHandleSecurity();
+        security.AddAccessRule(new(WindowsIdentity.GetCurrent().User!, EventWaitHandleRights.Synchronize, AccessControlType.Allow));
+        using var elevated = EventWaitHandleAcl.Create(false, EventResetMode.AutoReset, $@"Local\{name}.{Environment.UserName}.open", out _, security);
+        Assert.Throws<UnauthorizedAccessException>(() => SingleInstance.Acquire(name));
     }
 
     [Theory]

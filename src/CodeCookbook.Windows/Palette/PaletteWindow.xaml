@@ -23,7 +23,7 @@
                  c:Field.Hint="{Binding Hint}" c:Field.HasProblem="{Binding HasProblem}" c:Field.AcceptsList="{Binding AcceptsList}"
                  AutomationProperties.AutomationId="{Binding Id, StringFormat=Campo.{0}}" AutomationProperties.Name="{Binding AccessibleName}"
                  AutomationProperties.HelpText="{Binding VisibleProblem}" LostKeyboardFocus="OnFieldLeft" GotKeyboardFocus="OnFieldEntered" />
-        <TextBlock Text="{Binding VisibleProblem}" Foreground="{DynamicResource DangerBrush}" FontSize="{StaticResource FontCaption}" TextWrapping="Wrap"
+        <c:LiveText Text="{Binding VisibleProblem}" Foreground="{DynamicResource DangerBrush}" FontSize="{StaticResource FontCaption}" TextWrapping="Wrap"
                    Margin="1,4,0,0" Visibility="{Binding VisibleProblem, Converter={StaticResource TextVisibility}}" AutomationProperties.LiveSetting="Assertive" />
         <TextBlock x:Name="HelpLine" Text="{Binding Help}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="1,4,0,0"
                    Visibility="{Binding Help, Converter={StaticResource TextVisibility}}" />
@@ -43,7 +43,7 @@
       <StackPanel>
         <TextBlock Text="{Binding Section}" Style="{StaticResource SectionTitle}" Foreground="{DynamicResource FaintBrush}" Margin="14,10,0,4"
                    Visibility="{Binding Section, Converter={StaticResource TextVisibility}}" />
-        <Border x:Name="Row" CornerRadius="{StaticResource RadiusMedium}" Padding="11,8,10,9" Margin="6,1">
+        <Border x:Name="Row" CornerRadius="{StaticResource RadiusMedium}" Padding="10,7,9,8" Margin="6,1" BorderThickness="1" BorderBrush="Transparent">
           <StackPanel>
             <DockPanel>
               <c:Icon x:Name="Star" DockPanel.Dock="Right" Data="{StaticResource IconStar}" IsFilled="True" Width="12" Height="12" Foreground="{DynamicResource WarningBrush}"
@@ -71,6 +71,7 @@
       <DataTemplate.Triggers>
         <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
           <Setter TargetName="Row" Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+          <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource SelectedEdgeBrush}" />
         </DataTrigger>
         <MultiDataTrigger>
           <MultiDataTrigger.Conditions>
@@ -116,7 +117,12 @@
         <ColumnDefinition Width="*" />
         <ColumnDefinition Width="Auto" />
       </Grid.ColumnDefinitions>
-      <c:Icon Data="{StaticResource IconSearch}" Width="22" Height="22" Thickness="1.8" Foreground="{DynamicResource AccentBrush}" Margin="2,0,10,0" />
+      <c:Icon x:Name="SearchIcon" Data="{StaticResource IconSearch}" Width="22" Height="22" Thickness="1.8" Foreground="{DynamicResource AccentBrush}" Margin="2,0,10,0" />
+      <!-- Sem espaço para a lista e os campos juntos, este é o caminho de volta para quem usa o mouse. -->
+      <Button x:Name="BackButton" Click="OnBackClick" Style="{StaticResource IconButton}" Margin="-6,0,6,0" TabIndex="59" Visibility="Collapsed"
+              ToolTip="Voltar à lista (Esc)" AutomationProperties.AutomationId="VoltarLista" AutomationProperties.Name="Voltar à lista">
+        <c:Icon Data="{StaticResource IconBack}" Width="20" Height="20" Thickness="1.8" Foreground="{DynamicResource AccentBrush}" />
+      </Button>
       <Grid Grid.Column="1">
         <Canvas x:Name="FilterMarks" IsHitTestVisible="False" ClipToBounds="True" />
         <TextBox x:Name="SearchBox" Text="{Binding Query, UpdateSourceTrigger=PropertyChanged}" TabIndex="0"
@@ -203,7 +209,7 @@
     </WrapPanel>
 
     <!-- Avisos -->
-    <StackPanel Grid.Row="2">
+    <StackPanel x:Name="NoticeArea" Grid.Row="2" SizeChanged="OnNoticeSizeChanged">
       <Border Background="{DynamicResource AccentSoftBrush}" CornerRadius="{StaticResource RadiusMedium}" Padding="14,10" Margin="16,0,16,8"
               Visibility="{Binding IsWelcomeVisible, Converter={StaticResource BoolToVisibility}}">
         <WrapPanel>
@@ -235,7 +241,7 @@
           <c:Icon Data="{StaticResource IconWarning}" Foreground="{DynamicResource WarningBrush}" Margin="0,0,9,0" VerticalAlignment="Center" />
           <Button DockPanel.Dock="Right" Content="{Binding Notice.ActionLabel}" Command="{Binding Notice.Action}" Style="{StaticResource LinkButton}" TabIndex="55" VerticalAlignment="Center"
                   Visibility="{Binding Notice.ActionLabel, Converter={StaticResource TextVisibility}}" AutomationProperties.AutomationId="AcaoAviso" />
-          <TextBlock Text="{Binding Notice.Text}" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.AutomationId="Aviso" AutomationProperties.LiveSetting="Polite" />
+          <c:LiveText Text="{Binding Notice.Text}" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.AutomationId="Aviso" AutomationProperties.LiveSetting="Polite" />
         </DockPanel>
       </Border>
     </StackPanel>
@@ -248,7 +254,7 @@
       </Grid.ColumnDefinitions>
 
       <DockPanel x:Name="ListPane" Margin="8,0,0,0">
-        <TextBlock DockPanel.Dock="Top" Text="{Binding ListNote}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="14,4,12,4"
+        <c:LiveText DockPanel.Dock="Top" Text="{Binding ListNote}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="14,4,12,4"
                    Visibility="{Binding ListNote, Converter={StaticResource TextVisibility}}" AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="NotaDaLista" />
         <Button DockPanel.Dock="Bottom" Content="{Binding BrowseLabel}" Command="{Binding BrowseCatalog}" Style="{StaticResource LinkButton}" HorizontalAlignment="Left" Margin="10,2,0,8" TabIndex="40"
                 FontSize="{StaticResource FontCaption}" Visibility="{Binding CanBrowse, Converter={StaticResource BoolToVisibility}}" AutomationProperties.AutomationId="VerTodas" />
@@ -270,6 +276,7 @@
                 <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                 <Setter Property="Cursor" Value="Hand" />
                 <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+                <EventSetter Event="PreviewMouseLeftButtonDown" Handler="OnResultPressed" />
                 <EventSetter Event="MouseDoubleClick" Handler="OnResultDoubleClick" />
                 <Setter Property="Template">
                   <Setter.Value>
@@ -288,17 +295,13 @@
       <StackPanel x:Name="EmptyPane" Grid.ColumnSpan="2" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="460" Margin="24,0,24,30"
                   Visibility="{Binding Empty, Converter={StaticResource TextVisibility}}">
         <c:Icon Data="{StaticResource IconBook}" Width="34" Height="34" Thickness="1.4" Foreground="{DynamicResource FaintBrush}" Margin="0,0,0,12" />
-        <TextBlock Text="{Binding Empty.Title}" FontSize="17" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="SemResultadoTitulo" />
+        <c:LiveText Text="{Binding Empty.Title}" FontSize="17" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="SemResultadoTitulo" />
         <TextBlock Text="{Binding Empty.Message}" Style="{StaticResource Body}" TextAlignment="Center" Margin="0,6,0,14" AutomationProperties.AutomationId="SemResultadoTexto" />
         <ItemsControl ItemsSource="{Binding Empty.Actions}" Focusable="False" HorizontalAlignment="Center">
-          <ItemsControl.ItemsPanel>
-            <ItemsPanelTemplate>
-              <WrapPanel HorizontalAlignment="Center" />
-            </ItemsPanelTemplate>
-          </ItemsControl.ItemsPanel>
+          <!-- Um embaixo do outro: os rótulos variam de tamanho e em duas linhas ficariam desalinhados. -->
           <ItemsControl.ItemTemplate>
             <DataTemplate>
-              <Button Content="{Binding Label}" Command="{Binding Command}" Style="{StaticResource OutlineButton}" Margin="4" TabIndex="5" AutomationProperties.AutomationId="{Binding Label, StringFormat=Acao.{0}}" />
+              <Button Content="{Binding Label}" Command="{Binding Command}" Style="{StaticResource OutlineButton}" Margin="4" MinWidth="220" TabIndex="5" AutomationProperties.AutomationId="{Binding Label, StringFormat=Acao.{0}}" />
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
@@ -398,7 +401,7 @@
                     </ItemsPanelTemplate>
                   </ItemsControl.ItemsPanel>
                 </ItemsControl>
-                <ToggleButton IsChecked="{Binding ShownDetail.ShowOptional}" Style="{StaticResource LinkButton}" Content="Mais opções" HorizontalAlignment="Left" Margin="-4,-2,0,4" TabIndex="11"
+                <ToggleButton IsChecked="{Binding ShownDetail.ShowOptional}" Style="{StaticResource ExpanderButton}" Content="Mais opções" HorizontalAlignment="Left" Margin="-4,-2,0,4" TabIndex="11"
                               FontSize="{StaticResource FontCaption}" AutomationProperties.AutomationId="MaisOpcoes" Visibility="{Binding ShownDetail.HasOptionalFields, Converter={StaticResource BoolToVisibility}}" />
                 <ItemsControl ItemsSource="{Binding ShownDetail.OptionalFields}" Focusable="False" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="12" Visibility="{Binding ShownDetail.ShowOptional, Converter={StaticResource BoolToVisibility}}">
                   <ItemsControl.ItemsPanel>
@@ -416,7 +419,7 @@
                   <TextBlock DockPanel.Dock="Left" Text="{Binding ShownDetail.PasteHint}" Style="{StaticResource Caption}" AutomationProperties.AutomationId="OndeColar" />
                   <TextBlock Text="{Binding ShownDetail.VariantNote}" Style="{StaticResource Caption}" Margin="20,0,0,0" TextAlignment="Right" TextTrimming="CharacterEllipsis" ToolTip="{Binding ShownDetail.VariantNote}" />
                 </DockPanel>
-                <c:CodeView x:Name="Preview" Preview="{Binding ShownDetail.Preview}" FontSize="13" IsTabStop="False" AutomationProperties.AutomationId="Previa" AutomationProperties.Name="Prévia do código" />
+                <c:CodeView x:Name="Preview" ScrollViewer.ScrollChanged="OnPreviewScrolled" Preview="{Binding ShownDetail.Preview}" FontSize="13" IsTabStop="False" AutomationProperties.AutomationId="Previa" AutomationProperties.Name="Prévia do código" />
               </DockPanel>
             </Border>
           </Grid>
@@ -428,7 +431,14 @@
                 <c:Icon Data="{StaticResource IconWarning}" Width="20" Height="20" Foreground="{DynamicResource WarningBrush}" Margin="0,0,9,0" />
                 <TextBlock Text="Revise antes de copiar" FontFamily="{StaticResource DisplayFont}" FontSize="{StaticResource FontTitle}" FontWeight="SemiBold" />
               </StackPanel>
-              <TextBlock Text="{Binding ShownDetail.Review.Warning}" Style="{StaticResource Body}" Margin="0,6,0,10" />
+              <WrapPanel Margin="0,8,0,0">
+                <TextBlock Text="{Binding ShownDetail.Title}" FontSize="{StaticResource FontStrong}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,10,0" AutomationProperties.AutomationId="RevisaoTitulo" />
+                <Border Background="{DynamicResource WarningSoftBrush}" CornerRadius="4" Padding="7,1,7,2" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding ShownDetail.EffectLabel}" FontSize="{StaticResource FontCaption}" Foreground="{DynamicResource WarningBrush}" AutomationProperties.AutomationId="RevisaoEfeito" />
+                </Border>
+              </WrapPanel>
+              <TextBlock Text="{Binding ShownDetail.Summary}" Style="{StaticResource Body}" Margin="0,3,0,0" Visibility="{Binding ShownDetail.Summary, Converter={StaticResource TextVisibility}}" />
+              <TextBlock Text="{Binding ShownDetail.Review.Warning}" Style="{StaticResource Body}" Margin="0,8,0,10" />
               <Border Background="{DynamicResource WarningSoftBrush}" CornerRadius="{StaticResource RadiusMedium}" Padding="14,9">
                 <ItemsControl ItemsSource="{Binding ShownDetail.Review.Rows}" Focusable="False" Grid.IsSharedSizeScope="True">
                   <ItemsControl.ItemTemplate>
@@ -457,7 +467,7 @@
               </ItemsControl>
               <StackPanel Visibility="{Binding ShownDetail.Review.DiagnosticTitle, Converter={StaticResource TextVisibility}}" Margin="0,8,0,0">
                 <DockPanel>
-                  <Button DockPanel.Dock="Right" Content="Copiar diagnóstico" Command="{Binding CopyDiagnostic}" Style="{StaticResource OutlineButton}" Padding="10,5" TabIndex="15"
+                  <Button DockPanel.Dock="Right" Content="Copiar diagnóstico" Command="{Binding CopyDiagnostic}" Style="{StaticResource OutlineButton}" Padding="10,5" TabIndex="22"
                           AutomationProperties.AutomationId="CopiarDiagnostico" />
                   <StackPanel VerticalAlignment="Center">
                     <TextBlock Text="{Binding ShownDetail.Review.DiagnosticTitle}" FontWeight="SemiBold" />
@@ -465,12 +475,12 @@
                   </StackPanel>
                 </DockPanel>
                 <Border Background="{DynamicResource CodeBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="10" Margin="0,8,0,0" Padding="14,10,6,10">
-                  <c:CodeView Preview="{Binding ShownDetail.Review.Diagnostic}" FontSize="12.5" IsTabStop="False" MaxHeight="150" AutomationProperties.AutomationId="PreviaDiagnostico" AutomationProperties.Name="Código do diagnóstico" />
+                  <c:CodeView Preview="{Binding ShownDetail.Review.Diagnostic}" FontSize="12.5" IsTabStop="False" ShowsEverything="True" AutomationProperties.AutomationId="PreviaDiagnostico" AutomationProperties.Name="Código do diagnóstico" />
                 </Border>
               </StackPanel>
               <TextBlock Text="Código de escrita" FontWeight="SemiBold" Margin="0,16,0,0" />
               <Border Background="{DynamicResource CodeBrush}" BorderBrush="{DynamicResource WarningBrush}" BorderThickness="1" CornerRadius="10" Margin="0,8,0,0" Padding="14,10,6,10">
-                <c:CodeView Preview="{Binding ShownDetail.Preview}" FontSize="12.5" IsTabStop="False" MaxHeight="260" AutomationProperties.AutomationId="PreviaEscrita" AutomationProperties.Name="Código de escrita" />
+                <c:CodeView Preview="{Binding ShownDetail.Preview}" FontSize="12.5" IsTabStop="False" ShowsEverything="True" AutomationProperties.AutomationId="PreviaEscrita" AutomationProperties.Name="Código de escrita" />
               </Border>
             </StackPanel>
           </ScrollViewer>
@@ -514,7 +524,7 @@
           </ItemsControl.ItemTemplate>
         </ItemsControl>
         <DockPanel x:Name="StatusLine" VerticalAlignment="Center" LastChildFill="False" Visibility="{Binding Status, Converter={StaticResource TextVisibility}}">
-          <TextBlock x:Name="StatusText" Text="{Binding Status.Text}" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.AutomationId="Situacao" AutomationProperties.LiveSetting="Assertive" />
+          <c:LiveText x:Name="StatusText" Text="{Binding Status.Text}" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.AutomationId="Situacao" AutomationProperties.LiveSetting="Assertive" />
           <Button Content="{Binding Status.ActionLabel}" Command="{Binding Status.Action}" Style="{StaticResource LinkButton}" Margin="8,0,0,0" TabIndex="21" AutomationProperties.AutomationId="AcaoSituacao"
                   Visibility="{Binding Status.ActionLabel, Converter={StaticResource TextVisibility}}" />
         </DockPanel>

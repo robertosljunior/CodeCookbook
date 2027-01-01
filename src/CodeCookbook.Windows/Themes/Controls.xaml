@@ -119,6 +119,29 @@
     </Style.Triggers>
   </Style>
 
+  <!-- Abre e fecha um grupo de campos. A seta aponta para onde o grupo está. -->
+  <Style x:Key="ExpanderButton" TargetType="ToggleButton" BasedOn="{StaticResource LinkButton}">
+    <Setter Property="ContentTemplate">
+      <Setter.Value>
+        <DataTemplate>
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{Binding}" />
+            <c:Icon x:Name="Arrow" Data="{StaticResource IconChevron}" Width="12" Height="12" Margin="5,1,0,0" RenderTransformOrigin="0.5,0.5" />
+          </StackPanel>
+          <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding IsChecked, RelativeSource={RelativeSource AncestorType=ToggleButton}}" Value="True">
+              <Setter TargetName="Arrow" Property="RenderTransform">
+                <Setter.Value>
+                  <RotateTransform Angle="180" />
+                </Setter.Value>
+              </Setter>
+            </DataTrigger>
+          </DataTemplate.Triggers>
+        </DataTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <Style x:Key="IconButton" TargetType="ButtonBase" BasedOn="{StaticResource GhostButton}">
     <Setter Property="Width" Value="34" />
     <Setter Property="Height" Value="34" />
@@ -169,7 +192,7 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="MenuItem">
-          <Border x:Name="Row" Background="Transparent" CornerRadius="{StaticResource RadiusSmall}" Padding="12,7">
+          <Border x:Name="Row" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="{StaticResource RadiusSmall}" Padding="11,6">
             <DockPanel>
               <TextBlock DockPanel.Dock="Right" Text="{TemplateBinding InputGestureText}" Foreground="{DynamicResource FaintBrush}" Margin="28,0,0,0" />
               <ContentPresenter ContentSource="Header" RecognizesAccessKey="True" />
@@ -178,6 +201,7 @@
           <ControlTemplate.Triggers>
             <Trigger Property="IsHighlighted" Value="True">
               <Setter TargetName="Row" Property="Background" Value="{DynamicResource HoverBrush}" />
+              <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource SelectedEdgeBrush}" />
             </Trigger>
             <Trigger Property="IsEnabled" Value="False">
               <Setter TargetName="Row" Property="Opacity" Value="0.45" />
@@ -212,6 +236,13 @@
     <MenuItem Header="Selecionar tudo" Command="ApplicationCommands.SelectAll" InputGestureText="Ctrl + A" />
   </ContextMenu>
 
+  <!-- O canto entre as duas barras de rolagem usa uma cor do sistema, que não acompanha o tema. -->
+  <Style x:Key="PlainCorner" TargetType="ScrollViewer">
+    <Style.Resources>
+      <SolidColorBrush x:Key="{x:Static SystemColors.ControlBrushKey}" Color="Transparent" />
+    </Style.Resources>
+  </Style>
+
   <!-- Campo de texto -->
   <Style x:Key="FieldBox" TargetType="TextBox">
     <Setter Property="FontFamily" Value="{StaticResource TextFont}" />
@@ -238,7 +269,7 @@
                            FontSize="{TemplateBinding FontSize}" Margin="{TemplateBinding Padding}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
                            IsHitTestVisible="False" TextTrimming="CharacterEllipsis" Visibility="Collapsed" Padding="2,0,0,0" />
                 <!-- O próprio TextBox repassa o Padding para este elemento. -->
-                <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" Focusable="False" />
+                <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" Focusable="False" Style="{StaticResource PlainCorner}" />
               </Grid>
             </Border>
           </Grid>
@@ -285,7 +316,7 @@
         <ControlTemplate TargetType="c:CodeView">
           <Grid Background="{TemplateBinding Background}">
             <c:CodeLayer x:Name="PART_Layer" />
-            <ScrollViewer x:Name="PART_ContentHost" Focusable="False" />
+            <ScrollViewer x:Name="PART_ContentHost" Focusable="False" Style="{StaticResource PlainCorner}" />
           </Grid>
         </ControlTemplate>
       </Setter.Value>

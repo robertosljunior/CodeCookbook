@@ -153,6 +153,106 @@ public sealed class PaletteFlowTests : IDisposable
         Assert.Null(Palette.Status);
     }
 
+    /// <summary>Enter na busca e dois cliques na lista passam por aqui.</summary>
+    [Fact]
+    public async Task Com_a_revisao_aberta_a_lista_nunca_copia_a_escrita()
+    {
+        OpenReview();
+        session.Focused.Clear();
+        await Palette.UseSelectionAsync();
+        Assert.Empty(session.Clipboard.Texts);
+        Assert.True(Palette.IsReviewing);
+        Assert.Equal(["(ação principal)"], session.Focused);
+
+        // Voltar para a busca encerra a revisão. O próximo Enter abre outra.
+        Palette.LeaveDetail();
+        Assert.Equal((false, false), (Palette.IsReviewing, Palette.IsAdjusting));
+        await Palette.UseSelectionAsync();
+        Assert.True(Palette.IsReviewing);
+        Assert.Empty(session.Clipboard.Texts);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Sair_da_revisao_leva_junto_a_nova_tentativa_de_copiar(bool usesEscape)
+    {
+        OpenReview();
+        session.Clipboard.IsBusy = true;
+        await Palette.RunPrimaryAsync();
+        Assert.Equal("Tentar novamente", Palette.Status!.ActionLabel);
+        if (usesEscape)
+        {
+            Palette.Back();
+        }
+        else
+        {
+            Palette.FocusSearch();
+        }
+
+        Assert.Null(Palette.Status);
+    }
+
+    [Fact]
+    public void Rodape_mostra_como_sair_antes_das_conveniencias()
+    {
+        session.Search("duplicadas");
+        Assert.Equal(["↑ ↓", "Esc", "Ctrl + Tab"], Keys());
+        Palette.IsCodeCut = true;
+        Assert.Equal(["↑ ↓", "Esc", "Ctrl + Tab", "Ctrl + Page Down"], Keys());
+        Palette.IsAdjusting = true;
+        Assert.Equal(["Tab", "Esc", "Ctrl + Tab", "Page Down"], Keys());
+        session.Search("xyzabc");
+        Assert.Equal(["Ctrl + N", "Esc"], Keys());
+
+        List<string> Keys() => [.. Palette.Hints.Select(h => h.Keys)];
+    }
+
+    [Fact]
+    public void Receita_nova_aproveita_a_busca_so_quando_ela_nao_achou_nada()
+    {
+        var requests = new List<EditorRequest>();
+        Palette.EditorRequested += (_, request) => requests.Add(request);
+        session.Search("duplicadas");
+        Palette.NewRecipe.Execute(null);
+        session.Search("xyzabc databricks");
+        Palette.NewRecipe.Execute(null);
+        Assert.Equal([null, "xyzabc"], requests.Select(r => r.SuggestedTitle));
+    }
+
+    [Fact]
+    public void Ver_todas_e_dispensar_o_aviso_devolvem_o_teclado_a_busca()
+    {
+        var focused = 0;
+        Palette.SearchFocusRequested += (_, _) => focused++;
+        Palette.BrowseCatalog.Execute(null);
+        Assert.Equal((1, 12), (focused, Palette.Results.Count));
+        Assert.Equal("Todas as receitas", Palette.Results[0].Section);
+
+        Palette.Notice = new("Aviso", "Detalhe");
+        Palette.DismissNotice.Execute(null);
+        Assert.Equal((2, null), (focused, Palette.Notice));
+    }
+
+    [Theory]
+    [InlineData("databricks tsql duplicadas", "Remover Databricks")]
+    [InlineData("warehouse pyspark duplicadas", "Remover PySpark")]
+    public void Filtros_em_conflito_sao_explicados_e_podem_ser_removidos(string query, string action)
+    {
+        session.Search(query);
+        Assert.Equal("Esses filtros não combinam", Palette.Empty!.Title);
+        Palette.Empty.Actions.Single(a => a.Label == action).Command.Execute(null);
+        Assert.Equal("quality.duplicates", Palette.Selected!.Recipe.Id);
+    }
+
+    [Fact]
+    public void Termo_de_outra_linguagem_abre_a_previa_que_o_contem()
+    {
+        session.Search("COUNT_BIG");
+        Assert.Equal("T-SQL", Palette.Selected!.OutputLabel);
+        Assert.Contains("COUNT_BIG", Palette.Detail!.Preview!.Result.PreviewText, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Esc_volta_um_passo_por_vez()
     {
@@ -350,6 +450,18 @@ public sealed class PaletteFlowTests : IDisposable
         }
 
         Assert.True(copies >= 33, $"Só {copies} cópias.");
+    }
+
+    private void OpenReview()
+    {
+        session.Search("upsert");
+        foreach (var (id, text) in new[] { ("origem", "stg.pedidos"), ("destino", "curado.pedidos"), ("chaves", "id"), ("atualizar", "status") })
+        {
+            session.Fill(id, text);
+        }
+
+        Palette.Primary.Execute(null);
+        Assert.True(Palette.IsReviewing);
     }
 
     private static void Select(IReadOnlyList<Controls.MenuGroup> groups, string label) =>

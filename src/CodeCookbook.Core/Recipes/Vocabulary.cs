@@ -99,7 +99,7 @@ public static class Vocabulary
             "schema.tabela"),
         new(Target.DatabricksNotebook, "databricks.notebook", Platform.Databricks, "Notebook Databricks", "Notebook Databricks", 3,
             "catálogo.schema.tabela"),
-        new(Target.Generic, "generic", Platform.None, "Sem destino definido", "Sem destino", 4,
+        new(Target.Generic, "generic", Platform.None, "Sem destino definido", "Sem destino definido", 4,
             "schema.tabela"),
     ];
 
@@ -135,7 +135,7 @@ public static class Vocabulary
     /// <summary>Texto do efeito. A cor na interface apenas reforça este rótulo.</summary>
     public static string Label(this Effect effect) => effect switch
     {
-        Effect.Read => "Somente leitura",
+        Effect.Read => "Só lê dados",
         Effect.Write => "Altera dados",
         _ => "Efeito não classificado",
     };
@@ -164,7 +164,10 @@ public static class Vocabulary
         _ => output is Output.PySpark or Output.SparkSql or Output.PythonSql or Output.Scala,
     };
 
-    /// <summary>Onde colar. O produto não prefixa magias no código, então precisa dizer isso em texto.</summary>
+    /// <summary>
+    /// Onde colar. O produto não prefixa magias no código, então precisa dizer isso em texto. Vazio quando a
+    /// receita não diz a linguagem.
+    /// </summary>
     public static string PasteHint(Output output, Target target) => (output, target) switch
     {
         (Output.PySpark or Output.PythonSql, Target.Generic) => "Célula Python com sessão Spark",
@@ -179,6 +182,6 @@ public static class Vocabulary
         (Output.TSql, Target.FabricWarehouse) => "Editor SQL do Warehouse",
         (Output.TSql, Target.FabricEndpoint) => "Editor SQL do endpoint",
         (Output.TSql, _) => "Editor T-SQL",
-        _ => "Texto sem destino definido",
+        _ => "",
     };
 }

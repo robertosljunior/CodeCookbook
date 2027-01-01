@@ -2,6 +2,7 @@ using CodeCookbook.Core.Recipes;
 using CodeCookbook.Core.Search;
 using CodeCookbook.Windows.Controls;
 using CodeCookbook.Windows.Desktop;
+using CodeCookbook.Windows.Editor;
 using CodeCookbook.Windows.Storage;
 
 namespace CodeCookbook.Windows.Palette;
@@ -22,6 +23,7 @@ public sealed class PaletteViewModel : ObservableObject
     private bool browseAll;
     private bool isAdjusting;
     private bool isCopying;
+    private bool isCodeCut;
     private SearchResponse response;
     private IReadOnlyList<ResultItem> results = [];
     private ResultItem? selected;
@@ -48,17 +50,23 @@ public sealed class PaletteViewModel : ObservableObject
         ClearFilters = new(RemoveAllFilters);
         BrowseCatalog = new(() =>
         {
+            // O botão some depois de usado. Sem isto, as setas e as letras ficariam sem destino.
             browseAll = true;
             Refresh(keepSelection: false);
+            SearchFocusRequested?.Invoke(this, EventArgs.Empty);
         });
         Primary = new(() => _ = RunPrimaryAsync(), () => Detail is not null && !isCopying);
         CopyDiagnostic = new(() => _ = CopyDiagnosticAsync(), () => Detail?.Review?.Diagnostic is { Result.IsValid: true });
         Favorite = new(ToggleFavorite, () => Detail is not null);
-        NewRecipe = new(() => EditorRequested?.Invoke(this, new(EditorIntent.New, null)));
+        NewRecipe = new(RequestNewRecipe);
         EditRecipe = new(() => RequestEditor(Detail!.IsPersonal ? EditorIntent.Edit : EditorIntent.Duplicate), () => Detail is not null);
         DuplicateRecipe = new(() => RequestEditor(EditorIntent.Duplicate), () => Detail is not null);
         OpenPreferences = new(() => PreferencesRequested?.Invoke(this, EventArgs.Empty));
-        DismissNotice = new(() => Notice = null);
+        DismissNotice = new(() =>
+        {
+            Notice = null;
+            SearchFocusRequested?.Invoke(this, EventArgs.Empty);
+        });
 
         response = library.Index.Search(Request());
         Refresh(keepSelection: false);
@@ -267,23 +275,47 @@ public sealed class PaletteViewModel : ObservableObject
                 return [new("↑ ↓", "Rolar"), new("Esc", "Voltar aos campos")];
             }
 
+            if (Results.Count == 0)
+            {
+                return [new("Ctrl + N", "Criar receita"), new("Esc", "Ocultar")];
+            }
+
             var hints = new List<KeyHint>();
             if (IsAdjusting)
             {
                 hints.Add(new("Tab", "Próximo campo"));
             }
-            else if (Results.Count > 0)
+            else
             {
                 hints.Add(new("↑ ↓", "Escolher"));
             }
 
+            // O rodapé corta o que não cabe, então a saída vem antes do que é só conveniência.
+            hints.Add(new("Esc", IsAdjusting ? "Voltar à busca" : "Ocultar"));
             if (Detail?.HasSeveralTabs == true)
             {
                 hints.Add(new("Ctrl + Tab", "Linguagem"));
             }
 
-            hints.Add(new("Esc", IsAdjusting ? "Voltar à busca" : "Ocultar"));
+            if (IsCodeCut)
+            {
+                hints.Add(new(IsAdjusting ? "Page Down" : "Ctrl + Page Down", "Rolar o código"));
+            }
+
             return hints;
+        }
+    }
+
+    /// <summary>A prévia não cabe inteira. A janela informa, e o rodapé passa a dizer como rolar.</summary>
+    public bool IsCodeCut
+    {
+        get => isCodeCut;
+        set
+        {
+            if (Set(ref isCodeCut, value))
+            {
+                Notify(nameof(Hints));
+            }
         }
     }
 
@@ -337,6 +369,13 @@ public sealed class PaletteViewModel : ObservableObject
             return Task.CompletedTask;
         }
 
+        if (IsReviewing)
+        {
+            // A escrita só sai pelo botão da própria revisão.
+            FieldFocusRequested?.Invoke(this, null);
+            return Task.CompletedTask;
+        }
+
         if (Detail.IsReadyToCopy || Detail is { IsWrite: true, Result.IsValid: true })
         {
             return RunPrimaryAsync();
@@ -380,6 +419,8 @@ public sealed class PaletteViewModel : ObservableObject
     {
         if (IsReviewing)
         {
+            // "Tentar novamente" copiaria a escrita fora da revisão.
+            Status = null;
             Detail!.CloseReview();
             NotifyPrimary();
             FieldFocusRequested?.Invoke(this, Detail.Fields.FirstOrDefault());
@@ -397,10 +438,21 @@ public sealed class PaletteViewModel : ObservableObject
 
     public void FocusSearch()
     {
-        Detail?.CloseReview();
+        LeaveDetail();
+        SearchFocusRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>A pessoa voltou para a busca, pelo teclado ou com um clique. Uma revisão aberta é encerrada.</summary>
+    public void LeaveDetail()
+    {
+        if (IsReviewing)
+        {
+            Status = null;
+            Detail!.CloseReview();
+        }
+
         IsAdjusting = false;
         NotifyPrimary();
-        SearchFocusRequested?.Invoke(this, EventArgs.Empty);
     }
 
     public void CycleVariant(int delta) => Detail?.Cycle(delta);
@@ -484,7 +536,7 @@ public sealed class PaletteViewModel : ObservableObject
                 hit,
                 ActiveChoice(hit.Recipe, selector, new(hit.Variant, hit.Target)),
                 response,
-                hit.Section == section ? null : SectionTitle(hit.Section),
+                hit.Section == section ? null : SectionTitle(hit.Section, isFirst: section is null),
                 userData.IsFavorite(hit.Recipe.Id)));
             section = hit.Section;
         }
@@ -511,8 +563,9 @@ public sealed class PaletteViewModel : ObservableObject
     }
 
     /// <summary>Mostra no resultado a receita recém-salva, mesmo que um filtro a escondesse.</summary>
-    public void Reveal(Recipe recipe)
+    public void Reveal(SavedRecipe saved)
     {
+        var recipe = saved.Recipe;
         drafts.Remove(recipe.Id);
         Detail = null;
         filters = SearchFilters.None;
@@ -532,7 +585,7 @@ public sealed class PaletteViewModel : ObservableObject
             Selected = item;
         }
 
-        Status = new("Receita salva em Minhas receitas.", StatusKind.Info);
+        Status = new(saved.Note.Length > 0 ? $"Receita salva. {saved.Note}" : "Receita salva em Minhas receitas.", StatusKind.Info);
     }
 
     public void Show(StatusMessage message) => Status = message;
@@ -744,7 +797,7 @@ public sealed class PaletteViewModel : ObservableObject
 
     private EmptyState BuildEmptyState()
     {
-        var create = new EmptyAction("Criar receita", new(() => EditorRequested?.Invoke(this, new(EditorIntent.New, null, response.Query.Text))));
+        var create = new EmptyAction("Criar receita", NewRecipe);
         var clear = new EmptyAction("Limpar filtros", ClearFilters);
         var text = response.Query.Text.Length > 0 ? response.Query.Text : string.Join(' ', response.Query.Literals);
 
@@ -907,15 +960,27 @@ public sealed class PaletteViewModel : ObservableObject
     /// <summary>Copia só a consulta de leitura e mantém a revisão aberta para o passo seguinte.</summary>
     private async Task CopyDiagnosticAsync()
     {
-        if (Detail?.Review?.Diagnostic?.Result.Code is not { } code)
+        if (isCopying || Detail?.Review?.Diagnostic?.Result.Code is not { } code)
         {
             return;
         }
 
-        Status = await clipboard.SetTextAsync(code)
-            ? new("Diagnóstico copiado. Execute no notebook e volte aqui para copiar a escrita.", StatusKind.Info)
-            : new("Outro programa está usando a área de transferência.", StatusKind.Problem, "Tentar novamente", new(() => _ = CopyDiagnosticAsync()));
+        isCopying = true;
+        try
+        {
+            Status = await clipboard.SetTextAsync(code)
+                ? new("Diagnóstico copiado. Execute no notebook e volte aqui para copiar a escrita.", StatusKind.Info)
+                : new("Outro programa está usando a área de transferência.", StatusKind.Problem, "Tentar novamente", new(() => _ = CopyDiagnosticAsync()));
+        }
+        finally
+        {
+            isCopying = false;
+        }
     }
+
+    /// <summary>Quando a busca não acha nada, o que foi digitado vira o título da receita nova.</summary>
+    private void RequestNewRecipe() =>
+        EditorRequested?.Invoke(this, new(EditorIntent.New, null, Results.Count == 0 ? response.Query.Text : null));
 
     private void RequestEditor(EditorIntent intent)
     {
@@ -979,13 +1044,13 @@ public sealed class PaletteViewModel : ObservableObject
         Notify(nameof(Hints));
     }
 
-    private static string? SectionTitle(HitSection section) => section switch
+    private static string? SectionTitle(HitSection section, bool isFirst) => section switch
     {
         HitSection.Approximate => "Parecidas",
         HitSection.Favorites => "Favoritos",
         HitSection.Recent => "Recentes",
         HitSection.Suggestions => "Para começar",
-        HitSection.All => "Mais receitas",
+        HitSection.All => isFirst ? "Todas as receitas" : "Mais receitas",
         _ => null,
     };
 

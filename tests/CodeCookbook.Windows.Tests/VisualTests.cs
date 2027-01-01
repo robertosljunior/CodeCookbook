@@ -41,7 +41,7 @@ public sealed class VisualTests
             data.Add(syntax, "CodeBrush");
         }
 
-        foreach (var value in new[] { "SyntaxKeywordBrush", "SyntaxStringBrush", "SyntaxNumberBrush", "SyntaxIdentifierBrush" })
+        foreach (var value in new[] { "FaintBrush", "SyntaxKeywordBrush", "SyntaxStringBrush", "SyntaxNumberBrush", "SyntaxIdentifierBrush", "SyntaxCommentBrush", "SyntaxEscapeBrush" })
         {
             data.Add(value, "AccentSoftBrush");
         }
@@ -93,6 +93,39 @@ public sealed class VisualTests
         Assert.Equal(expected, Keys("HighContrast"));
 
         static string[] Keys(string theme) => [.. Load(theme).Keys.Order(StringComparer.Ordinal)];
+    }
+
+    /// <summary>Nos temas de contraste do Windows, o fundo da linha escolhida é igual ao das outras.</summary>
+    [Fact]
+    public void Alto_contraste_marca_a_linha_escolhida_com_uma_borda()
+    {
+        var colors = Load("HighContrast");
+        Assert.Contains("HighlightColor", colors["SelectedEdgeBrush"], StringComparison.Ordinal);
+        Assert.DoesNotContain("HighlightColor", colors["WindowBrush"], StringComparison.Ordinal);
+    }
+
+    /// <summary>A linha vazia no fim já derrubou o desenho da prévia com quebra automática.</summary>
+    [Theory]
+    [InlineData("x = 1\n")]
+    [InlineData("x = 1\n\n\n")]
+    [InlineData("\n")]
+    [InlineData("")]
+    public void Codigo_que_termina_em_linha_vazia_e_desenhado(string code)
+    {
+        foreach (var output in new[] { Output.PythonSql, Output.PySpark, Output.Text })
+        {
+            var variant = new RecipeVariant { Output = output, Targets = [Target.Generic], Body = Template.Literal(code) };
+            var recipe = new Recipe { Id = "pessoal.fim", Title = "Fim", Origin = RecipeOrigin.Personal, Variants = [variant] };
+            var result = RecipeRenderer.Render(recipe, variant, Target.Generic);
+            UiHost.Invoke(() =>
+            {
+                var view = new CodeView { Width = 300, Height = 120, Preview = new(result, output) };
+                using var window = Show(view, 300, 120);
+                var image = Photograph(window, 300, 120);
+                Assert.Equal(code, view.Text);
+                Assert.True(code.Length < 3 || HasInk(image, Rect.Union(Place(view, 0), Place(view, 4))), $"{output}: sem texto");
+            });
+        }
     }
 
     [Fact]

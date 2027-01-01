@@ -58,7 +58,7 @@ public sealed class PreferencesViewModel : ObservableObject
         if (hotkey.Current is null)
         {
             var saved = HotkeyGesture.Parse(Current.Hotkey) ?? HotkeyGesture.Default;
-            HotkeyProblem = $"{saved.Explain() ?? $"{saved.Label} está em uso por outro programa."} Escolha outra combinação.";
+            HotkeyProblem = saved.Explain() ?? $"{saved.Label} não pôde ser ativado quando o CodeCookbook abriu. Escolha uma combinação.";
         }
     }
 

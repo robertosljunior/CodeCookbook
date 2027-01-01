@@ -22,6 +22,9 @@ public sealed class UserData
     private readonly List<string> recent;
     private readonly HashSet<string> damaged = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> newer = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Arquivos que estavam bloqueados na abertura. O conteúdo deles ainda não foi visto.</summary>
+    private readonly HashSet<string> unread = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<StorageIssue> issues = [];
 
     public UserData(DataFolder folder)
@@ -52,6 +55,14 @@ public sealed class UserData
 
     public SaveResult Save(Settings settings)
     {
+        ArgumentNullException.ThrowIfNull(settings);
+        if (IsUnread(SettingsPath))
+        {
+            // Só o que a pessoa mudou agora prevalece. O resto volta a ser o que estava gravado.
+            var (inUse, stored) = (Settings, ReadSettings());
+            settings = IsUnread(SettingsPath) ? settings : Merge(stored, inUse, settings);
+        }
+
         Settings = settings;
         return Write(SettingsPath, writer =>
         {
@@ -91,6 +102,8 @@ public sealed class UserData
 
     public SaveResult ClearRecent()
     {
+        // A lista inteira vai ser apagada, então não importa o que havia em um arquivo que não pôde ser lido.
+        unread.Remove(Path.GetFileName(RecentPath));
         recent.Clear();
         return WriteIds(RecentPath, recent);
     }
@@ -109,16 +122,21 @@ public sealed class UserData
         }
     }
 
-    private Settings ReadSettings()
+    private static Settings Merge(Settings stored, Settings before, Settings next) => stored with
+    {
+        Hotkey = next.Hotkey != before.Hotkey ? next.Hotkey : stored.Hotkey,
+        Preference = next.Preference != before.Preference ? next.Preference : stored.Preference,
+        Theme = next.Theme != before.Theme ? next.Theme : stored.Theme,
+        HideWhenInactive = next.HideWhenInactive != before.HideWhenInactive ? next.HideWhenInactive : stored.HideWhenInactive,
+        Width = next.Width != before.Width ? next.Width : stored.Width,
+        Height = next.Height != before.Height ? next.Height : stored.Height,
+    };
+
+    private bool IsUnread(string path) => unread.Contains(Path.GetFileName(path));
+
+    private Settings ReadSettings() => Read(SettingsPath, new Settings(), static root =>
     {
         var defaults = new Settings();
-        using var document = ReadDocument(SettingsPath);
-        if (document is null)
-        {
-            return defaults;
-        }
-
-        var root = document.RootElement;
         return defaults with
         {
             Hotkey = Text(root, "hotkey") is { Length: > 0 } hotkey ? hotkey : defaults.Hotkey,
@@ -130,79 +148,94 @@ public sealed class UserData
             Width = Number(root, "width", defaults.Width, 460, 4000),
             Height = Number(root, "height", defaults.Height, 320, 3000),
         };
-    }
+    });
 
-    private List<string> ReadIds(string path)
-    {
-        using var document = ReadDocument(path);
-        if (document is null || !document.RootElement.TryGetProperty("ids", out var ids) || ids.ValueKind != JsonValueKind.Array)
-        {
-            return [];
-        }
+    private List<string> ReadIds(string path) => Read(path, [], static root =>
+        root.TryGetProperty("ids", out var ids) && ids.ValueKind == JsonValueKind.Array
+            ? [.. ids.EnumerateArray()
+                .Where(i => i.ValueKind == JsonValueKind.String)
+                .Select(i => i.GetString()!)
+                .Where(RecipeReader.IsValidId)
+                .Distinct(StringComparer.Ordinal)]
+            : new List<string>());
 
-        return [.. ids.EnumerateArray()
-            .Where(i => i.ValueKind == JsonValueKind.String)
-            .Select(i => i.GetString()!)
-            .Where(RecipeReader.IsValidId)
-            .Distinct(StringComparer.Ordinal)];
-    }
-
-    private JsonDocument? ReadDocument(string path)
+    /// <summary>Todo problema de um arquivo para aqui. Nenhum deles pode impedir o aplicativo de abrir.</summary>
+    private T Read<T>(string path, T fallback, Func<JsonElement, T> read)
     {
         var name = Path.GetFileName(path);
         try
         {
+            unread.Remove(name);
             if (!File.Exists(path))
             {
-                return null;
+                return fallback;
             }
 
-            var document = JsonDocument.Parse(File.ReadAllText(path));
-            if (document.RootElement.ValueKind != JsonValueKind.Object)
+            using var document = JsonDocument.Parse(DataFolder.ReadText(path));
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
             {
-                document.Dispose();
                 MarkDamaged(name);
-                return null;
+                return fallback;
             }
 
-            if (document.RootElement.TryGetProperty("schemaVersion", out var version)
+            if (root.TryGetProperty("schemaVersion", out var version) && version.ValueKind == JsonValueKind.Number
                 && version.TryGetInt32(out var number) && number > Settings.CurrentSchemaVersion)
             {
                 newer.Add(name);
                 issues.Add(new(name, $"{name} foi criado por uma versão mais nova. Ele será lido, mas não alterado."));
             }
 
-            return document;
+            return read(root);
         }
-        catch (Exception ex) when (ex is JsonException or DecoderFallbackException)
+        catch (Exception ex) when (ex is JsonException or DecoderFallbackException or InvalidOperationException)
         {
+            // Metade de um par UTF-16 passa pela leitura do JSON e só falha ao virar texto.
             MarkDamaged(name);
-            return null;
+            return fallback;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            issues.Add(new(name, $"{name} não pôde ser aberto. Os valores padrão estão em uso."));
-            return null;
+            unread.Add(name);
+            if (!issues.Exists(i => i.FileName == name))
+            {
+                issues.Add(new(name, $"{name} não pôde ser aberto. Os valores padrão estão em uso."));
+            }
+
+            return fallback;
         }
     }
 
     private void MarkDamaged(string name)
     {
         damaged.Add(name);
-        issues.Add(new(name, $"{name} está ilegível e foi ignorado. O arquivo original continua em data."));
+        issues.Add(new(name, $"{name} está ilegível e foi ignorado. O arquivo original continua na pasta data."));
     }
 
-    private SaveResult WriteIds(string path, IReadOnlyList<string> ids) => Write(path, writer =>
+    private SaveResult WriteIds(string path, List<string> ids)
     {
-        writer.WriteNumber("schemaVersion", Settings.CurrentSchemaVersion);
-        writer.WriteStartArray("ids");
-        foreach (var id in ids)
+        if (IsUnread(path))
         {
-            writer.WriteStringValue(id);
+            // O que estava no arquivo bloqueado volta depois do que a pessoa acabou de acrescentar.
+            ids.AddRange(ReadIds(path).Except(ids, StringComparer.Ordinal).ToList());
+            if (ReferenceEquals(ids, recent) && ids.Count > RecentLimit)
+            {
+                ids.RemoveRange(RecentLimit, ids.Count - RecentLimit);
+            }
         }
 
-        writer.WriteEndArray();
-    });
+        return Write(path, writer =>
+        {
+            writer.WriteNumber("schemaVersion", Settings.CurrentSchemaVersion);
+            writer.WriteStartArray("ids");
+            foreach (var id in ids)
+            {
+                writer.WriteStringValue(id);
+            }
+
+            writer.WriteEndArray();
+        });
+    }
 
     private SaveResult Write(string path, Action<Utf8JsonWriter> body)
     {
@@ -210,6 +243,11 @@ public sealed class UserData
         if (newer.Contains(name))
         {
             return SaveResult.Failed($"{name} pertence a uma versão mais nova do aplicativo e não foi alterado.");
+        }
+
+        if (unread.Contains(name))
+        {
+            return SaveResult.Failed($"{name} continua bloqueado por outro programa, então não foi substituído.");
         }
 
         if (damaged.Contains(name))

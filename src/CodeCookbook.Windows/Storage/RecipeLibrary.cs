@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text;
 using CodeCookbook.Core.Recipes;
 using CodeCookbook.Core.Search;
 
@@ -15,7 +16,7 @@ public sealed class RecipeLibrary
     private readonly DataFolder folder;
     private readonly string catalogPath;
     private readonly List<Recipe> factory = [];
-    private readonly Dictionary<string, (Recipe Recipe, string Path)> personal = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, StoredRecipe> personal = new(StringComparer.Ordinal);
     private readonly List<StorageIssue> issues = [];
 
     public RecipeLibrary(DataFolder folder)
@@ -71,26 +72,40 @@ public sealed class RecipeLibrary
             return SaveResult.Failed("O identificador já pertence a uma receita distribuída.");
         }
 
-        var isKnown = personal.TryGetValue(recipe.Id, out var current);
-        var path = isKnown ? current.Path : PathOf(recipe.Id);
-        if (!isKnown && File.Exists(path))
+        var current = personal.GetValueOrDefault(recipe.Id);
+        var path = current?.Path ?? PathOf(recipe.Id);
+        if (current is null && File.Exists(path))
         {
             return SaveResult.Failed("Já existe um arquivo com este identificador. Ele não foi alterado.");
         }
 
-        var result = folder.Write(path, RecipeWriter.Write(recipe));
-        if (result.Saved)
+        var content = RecipeWriter.Write(recipe);
+        if (Encoding.UTF8.GetByteCount(content) > MaxFileBytes)
         {
-            personal[recipe.Id] = (recipe, path);
-            Reindex();
+            return SaveResult.Failed("A receita passa de 2 MB e não abriria da próxima vez. Guarde só o trecho que você reutiliza.");
         }
 
-        return result;
+        // Quem corrigiu o arquivo em outro editor não perde a correção para a versão que estava na memória.
+        string? copy = null;
+        if (current is not null && StampOf(path) is { } stamp && stamp != current.Stamp && (copy = DataFolder.SetAside(path, "anterior")) is null)
+        {
+            return SaveResult.Failed("O arquivo desta receita mudou fora do aplicativo e não pôde ser copiado, então não foi substituído.");
+        }
+
+        var result = folder.Write(path, content);
+        if (!result.Saved)
+        {
+            return result;
+        }
+
+        personal[recipe.Id] = new(recipe, path, StampOf(path));
+        Reindex();
+        return copy is null ? result : SaveResult.OkWith($"O arquivo tinha mudado fora do aplicativo. Aquela versão ficou em {copy}.");
     }
 
     public SaveResult Delete(string id)
     {
-        if (!personal.TryGetValue(id, out var current))
+        if (personal.GetValueOrDefault(id) is not { } current)
         {
             return SaveResult.Failed("Somente receitas pessoais podem ser excluídas.");
         }
@@ -105,11 +120,24 @@ public sealed class RecipeLibrary
         return result;
     }
 
+    /// <summary>Data e tamanho de um arquivo. Nulo quando ele não existe ou não pode ser consultado.</summary>
+    private static (DateTime Written, long Length)? StampOf(string path)
+    {
+        try
+        {
+            return new FileInfo(path) is { Exists: true } file ? (file.LastWriteTimeUtc, file.Length) : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
     private string PathOf(string id) => Path.Combine(folder.RecipesPath, id + ".json");
 
     private void LoadFactory()
     {
-        foreach (var (recipe, _) in ReadFolder(catalogPath, RecipeOrigin.Factory))
+        foreach (var (recipe, _, _) in ReadFolder(catalogPath, RecipeOrigin.Factory))
         {
             if (factory.Exists(f => f.Id == recipe.Id))
             {
@@ -128,21 +156,21 @@ public sealed class RecipeLibrary
 
     private void LoadPersonal()
     {
-        foreach (var (recipe, path) in ReadFolder(folder.RecipesPath, RecipeOrigin.Personal))
+        foreach (var stored in ReadFolder(folder.RecipesPath, RecipeOrigin.Personal))
         {
-            var name = Path.GetFileName(path);
+            var (recipe, name) = (stored.Recipe, Path.GetFileName(stored.Path));
             if (factory.Exists(f => f.Id == recipe.Id))
             {
                 issues.Add(new(name, $"{name} usa o identificador de uma receita distribuída e foi ignorado. O arquivo não foi alterado."));
             }
-            else if (!personal.TryAdd(recipe.Id, (recipe, path)))
+            else if (!personal.TryAdd(recipe.Id, stored))
             {
                 issues.Add(new(name, $"{name} repete o identificador de {Path.GetFileName(personal[recipe.Id].Path)} e foi ignorado. O arquivo não foi alterado."));
             }
         }
     }
 
-    private IEnumerable<(Recipe Recipe, string Path)> ReadFolder(string path, RecipeOrigin origin)
+    private IEnumerable<StoredRecipe> ReadFolder(string path, RecipeOrigin origin)
     {
         string[] files;
         try
@@ -160,11 +188,16 @@ public sealed class RecipeLibrary
         {
             var name = Path.GetFileName(file);
             RecipeReadResult? result = null;
+            var stamp = StampOf(file);
             try
             {
                 result = new FileInfo(file).Length <= MaxFileBytes
-                    ? RecipeReader.Read(File.ReadAllText(file), origin)
+                    ? RecipeReader.Read(DataFolder.ReadText(file), origin)
                     : new(null, ["O arquivo passa de 2 MB."]);
+            }
+            catch (DecoderFallbackException)
+            {
+                result = new(null, ["O arquivo não está em UTF-8. Salve de novo com essa codificação."]);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -173,7 +206,7 @@ public sealed class RecipeLibrary
 
             if (result?.Recipe is { } recipe)
             {
-                yield return (recipe, file);
+                yield return new(recipe, file, stamp);
             }
             else if (result is not null)
             {
@@ -189,4 +222,6 @@ public sealed class RecipeLibrary
     }
 
     private SearchIndex BuildIndex() => SearchIndex.Build(factory.Concat(personal.Values.Select(p => p.Recipe)));
+
+    private sealed record StoredRecipe(Recipe Recipe, string Path, (DateTime Written, long Length)? Stamp);
 }

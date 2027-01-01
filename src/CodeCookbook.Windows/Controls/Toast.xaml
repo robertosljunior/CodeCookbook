@@ -10,13 +10,17 @@
   <WindowChrome.WindowChrome>
     <WindowChrome CaptionHeight="0" ResizeBorderThickness="0" GlassFrameThickness="0,0,0,1" CornerRadius="0" UseAeroCaptionButtons="False" />
   </WindowChrome.WindowChrome>
-  <StackPanel Orientation="Horizontal" Margin="16,12,20,13">
+  <Grid Margin="16,12,20,13">
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="Auto" />
+      <ColumnDefinition Width="*" />
+    </Grid.ColumnDefinitions>
     <Border x:Name="Badge" Width="26" Height="26" CornerRadius="13" Background="{DynamicResource AccentSoftBrush}" Margin="0,0,12,0" VerticalAlignment="Center">
       <c:Icon x:Name="Mark" Data="{StaticResource IconCheck}" Thickness="2" Width="15" Height="15" Foreground="{DynamicResource AccentBrush}" />
     </Border>
-    <StackPanel VerticalAlignment="Center">
+    <StackPanel Grid.Column="1" VerticalAlignment="Center">
       <TextBlock x:Name="Headline" FontSize="{StaticResource FontStrong}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Assertive" AutomationProperties.AutomationId="ConfirmacaoTitulo" />
       <TextBlock x:Name="Detail" Style="{StaticResource Body}" Margin="0,1,0,0" AutomationProperties.AutomationId="ConfirmacaoTexto" />
     </StackPanel>
-  </StackPanel>
+  </Grid>
 </Window>

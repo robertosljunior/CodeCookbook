@@ -1,3 +1,4 @@
+using System.Windows;
 using CodeCookbook.Windows.Desktop;
 
 namespace CodeCookbook.Windows;
@@ -13,7 +14,20 @@ public static class Program
     {
         // Nenhum argumento é repassado à outra instância nem interpretado como conteúdo.
         var openOnStart = Array.Exists(args, a => string.Equals(a, "--abrir", StringComparison.OrdinalIgnoreCase));
-        if (AcquireOrSignal() is not { } instance)
+        SingleInstance? instance;
+        try
+        {
+            instance = AcquireOrSignal();
+        }
+        catch (UnauthorizedAccessException)
+        {
+            MessageBox.Show(
+                "O CodeCookbook já está aberto como administrador. Use o ícone dele perto do relógio.",
+                "CodeCookbook", MessageBoxButton.OK, MessageBoxImage.Information);
+            return 0;
+        }
+
+        if (instance is null)
         {
             return 0;
         }

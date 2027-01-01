@@ -3,10 +3,15 @@ using System.Text;
 
 namespace CodeCookbook.Windows.Storage;
 
-/// <summary>Resultado de uma gravação. O aplicativo nunca finge que salvou.</summary>
+/// <summary>
+/// Resultado de uma gravação. O aplicativo nunca finge que salvou. Uma gravação bem-sucedida só traz
+/// mensagem quando há algo que a pessoa precisa saber.
+/// </summary>
 public readonly record struct SaveResult(bool Saved, string Message)
 {
     public static SaveResult Ok { get; } = new(true, "");
+
+    public static SaveResult OkWith(string message) => new(true, message);
 
     public static SaveResult Failed(string message) => new(false, message);
 }
@@ -17,6 +22,7 @@ public readonly record struct SaveResult(bool Saved, string Message)
 public sealed class DataFolder
 {
     private const string TemporaryMark = ".gravando-";
+    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
     public DataFolder(string root)
     {
@@ -41,6 +47,17 @@ public sealed class DataFolder
 
     public const string ReadOnlyMessage =
         "Esta pasta não permite gravação. Mova a pasta do CodeCookbook para um local seu, como Documentos, e abra de novo.";
+
+    /// <summary>
+    /// Lê mesmo que outro programa esteja com o arquivo aberto. Um arquivo fora de UTF-8 lança
+    /// <see cref="DecoderFallbackException"/>, em vez de chegar com as letras trocadas.
+    /// </summary>
+    public static string ReadText(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var reader = new StreamReader(stream, StrictUtf8);
+        return reader.ReadToEnd();
+    }
 
     /// <summary>
     /// Grava em um arquivo temporário da mesma pasta e só então substitui o original. Uma queda no meio
@@ -86,15 +103,16 @@ public sealed class DataFolder
     }
 
     /// <summary>
-    /// Guarda uma cópia de um arquivo ilegível antes que um novo ocupe o nome dele. Devolve o nome da cópia.
+    /// Guarda uma cópia do arquivo antes que um novo ocupe o nome dele. Devolve o nome da cópia, que termina
+    /// com o motivo.
     /// </summary>
-    public static string? SetAside(string path)
+    public static string? SetAside(string path, string reason = "ilegivel")
     {
         try
         {
             for (var n = 1; n < 1000; n++)
             {
-                var copy = $"{path}.ilegivel-{n}";
+                var copy = $"{path}.{reason}-{n}";
                 if (!File.Exists(copy))
                 {
                     File.Copy(path, copy);
@@ -115,9 +133,13 @@ public sealed class DataFolder
     {
         foreach (var folder in new[] { Path, RecipesPath }.Where(Directory.Exists))
         {
-            foreach (var file in Directory.EnumerateFiles(folder, $"*{TemporaryMark}*"))
+            try
             {
-                TryDelete(file);
+                Array.ForEach(Directory.GetFiles(folder, $"*{TemporaryMark}*"), TryDelete);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Uma pasta que não pode ser listada é avisada por quem lê as receitas.
             }
         }
     }
