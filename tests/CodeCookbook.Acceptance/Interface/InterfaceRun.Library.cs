@@ -146,7 +146,9 @@ internal sealed partial class InterfaceRun
     {
         const double Goal = 150;
         var visible = new List<double>();
+        Open();
         var search = palette.Get("Busca");
+        Hide();
         for (var i = 0; i < 24; i++)
         {
             notebook.Use();
@@ -207,12 +209,11 @@ internal sealed partial class InterfaceRun
 
     private void TrayMenu()
     {
-        notebook.Use();
-        app.ChooseInTray("Abrir");
+        Choose("Abrir");
         Until.True(() => palette.IsOnScreen, 2000, "Abrir mostrar a paleta");
         Hide();
 
-        app.ChooseInTray("Preferências");
+        Choose("Preferências");
         var preferences = app.Window("JanelaPreferencias");
         Keyboard.BringToFront(preferences.Handle);
         preferences.WaitFocus("Atalho");
@@ -220,12 +221,13 @@ internal sealed partial class InterfaceRun
         Until.True(() => app.FindWindow("JanelaPreferencias") is null, 1500, "as preferências fecharem");
 
         // Sair não pode levar embora o que a pessoa ainda não salvou.
-        app.ChooseInTray("Nova receita");
+        Choose("Nova receita");
         var editor = app.Window("Editor");
         Keyboard.BringToFront(editor.Handle);
         editor.WaitFocus("Editor.Titulo");
         Type("rascunho_da_bandeja");
-        app.ChooseInTray("Sair");
+        Until.True(() => editor.Text("Editor.Titulo") == "rascunho_da_bandeja", 1500, "o título receber todas as letras");
+        Choose("Sair");
         editor.Get("Editor.Pergunta.Voltar");
         Photo(editor, "sair-com-rascunho");
         editor.Press("Editor.Pergunta.Voltar");
@@ -233,12 +235,19 @@ internal sealed partial class InterfaceRun
         True(app.ProcessId != 0, "Voltar mantém o aplicativo aberto");
         Equal("rascunho_da_bandeja", editor.Text("Editor.Titulo"), "título preservado ao desistir de sair");
 
-        app.ChooseInTray("Sair");
+        Choose("Sair");
         editor.Press("Editor.Pergunta.Alternativa");
         True(app.Process.WaitForExit(5000), "Descartar conclui a saída pedida");
         Equal(0, app.Process.ExitCode, "código de saída");
         True(TryRegister([.. hotkey]), "o atalho foi liberado");
         True(!AppUnderTest.IsAnotherInstanceRunning(), "a instância única foi liberada");
+
+        // Ao clicar na bandeja, o Windows tira o foco da janela que estava em uso antes de avisar o aplicativo.
+        void Choose(string item)
+        {
+            notebook.Use();
+            app.ChooseInTray(item);
+        }
     }
 
     private void Privacy()

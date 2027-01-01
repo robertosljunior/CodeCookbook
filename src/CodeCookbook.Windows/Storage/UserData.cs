@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using CodeCookbook.Core.Recipes;
 using CodeCookbook.Core.Search;
@@ -16,6 +17,9 @@ public sealed record StorageIssue(string FileName, string Message);
 public sealed class UserData
 {
     public const int RecentLimit = 20;
+
+    /// <summary>Quem abrir o arquivo lê "Ctrl+Alt+Space", e não "Ctrl\u002BAlt\u002BSpace".</summary>
+    private static readonly JsonWriterOptions Readable = new() { Indented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     private readonly DataFolder folder;
     private readonly List<string> favorites;
@@ -261,7 +265,7 @@ public sealed class UserData
         }
 
         using var buffer = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Indented = true }))
+        using (var writer = new Utf8JsonWriter(buffer, Readable))
         {
             writer.WriteStartObject();
             body(writer);

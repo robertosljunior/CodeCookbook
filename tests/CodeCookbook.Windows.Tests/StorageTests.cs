@@ -299,6 +299,7 @@ public sealed class StorageTests : IDisposable
         };
         session.UserData.Save(chosen);
         Assert.Equal(chosen, app.Open().UserData.Settings);
+        Assert.Contains("\"Ctrl+Shift+F11\"", File.ReadAllText(Path.Combine(app.Data, "settings.json")), StringComparison.Ordinal);
 
         app.WriteData("settings.json", """{ "schemaVersion": 1, "hotkey": 5, "platform": "aws", "output": "hive", "theme": "roxo", "hideWhenInactive": "sim", "width": 999999, "height": -3 }""");
         Assert.Equal(new Settings { Width = 4000, Height = 320 }, app.Open().UserData.Settings);
