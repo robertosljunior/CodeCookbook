@@ -1,0 +1,19 @@
+O CodeCookbook usa a licença MIT. O texto está no arquivo LICENSE, na pasta acima.
+
+O pacote leva junto o runtime do .NET, da Microsoft. Os termos dele são estes:
+
+- dotnet-library-license.txt
+  Vale para coreclr.dll, Microsoft.DiaSymReader.Native.amd64.dll,
+  PresentationNative_cor3.dll, vcruntime140_cor3.dll e wpfgfx_cor3.dll.
+
+- Windows SDK License, em https://learn.microsoft.com/legal/windows-sdk/license
+  Vale para D3DCompiler_47_cor3.dll.
+
+- dotnet-runtime-license.txt e dotnet-windowsdesktop-license.txt
+  Licença MIT. Vale para os demais arquivos do .NET.
+
+- dotnet-runtime-third-party-notices.txt, wpf-third-party-notices.txt
+  e winforms-third-party-notices.txt
+  Avisos de componentes de terceiros usados pelo .NET.
+
+Fonte: https://github.com/dotnet/core/blob/main/license-information-windows.md

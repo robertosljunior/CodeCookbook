@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Desenha o ícone do CodeCookbook em todos os tamanhos usados pelo Windows.
 .DESCRIPTION
