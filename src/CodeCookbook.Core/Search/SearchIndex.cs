@@ -457,7 +457,8 @@ public sealed class SearchIndex
                 band = literalBand.Value;
             }
 
-            var choice = context.Choose(entry.Recipe)!;
+            var among = band == MatchBand.Code ? VariantsWithText(query, entry, allowed[e], terms, board) : allowed[e];
+            var choice = context.Choose(entry.Recipe, among)!;
             results.Add(new(entry.Recipe, choice.Variant, choice.Target, HitSection.Results, band, score, AliasWorthShowing(board, entry, phrase)));
         }
 
@@ -844,6 +845,63 @@ public sealed class SearchIndex
         return worst;
     }
 
+    /// <summary>
+    /// Quem digita COUNT_BIG quer o código que tem COUNT_BIG, mesmo preferindo outra linguagem. Sem uma variante
+    /// com tudo o que foi digitado, vale a sugestão de sempre.
+    /// </summary>
+    private static uint VariantsWithText(ParsedQuery query, Entry entry, uint allowed, List<Term> terms, Scoreboard board)
+    {
+        var whole = query.Literals.Count == 0 ? With(allowed, SearchText.Fold(query.Text)) : 0;
+        if (whole != 0)
+        {
+            return whole;
+        }
+
+        var among = allowed;
+        foreach (var literal in query.Literals)
+        {
+            among &= Found(literal);
+        }
+
+        for (var t = 0; t < terms.Count; t++)
+        {
+            if (board.MatchOf(entry.Position, t) == TermMatch.Code)
+            {
+                among &= Found(terms[t].Text);
+            }
+        }
+
+        return among == 0 ? allowed : among;
+
+        // Um termo que só está no título não decide a linguagem.
+        uint Found(string text) => With(allowed, text) is var found && found == 0 ? allowed : found;
+
+        uint With(uint variants, string text)
+        {
+            var found = 0u;
+            for (var v = 0; v < entry.FoldedCode.Length && v < 32; v++)
+            {
+                found |= (variants & (1u << v)) != 0 && HasName(entry.FoldedCode[v], text) ? 1u << v : 0;
+            }
+
+            return found;
+        }
+    }
+
+    /// <summary>O texto aparece sem ser o fim de um nome maior: "spark.sql" não está em "pyspark.sql".</summary>
+    private static bool HasName(string code, string text)
+    {
+        for (var at = code.IndexOf(text, StringComparison.Ordinal); at >= 0; at = code.IndexOf(text, at + 1, StringComparison.Ordinal))
+        {
+            if (at == 0 || !char.IsLetterOrDigit(code[at - 1]) || !char.IsLetterOrDigit(text[0]))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static string CodeText(RecipeVariant variant)
     {
         var text = string.Join(' ', variant.Body.Segments.OfType<LiteralSegment>().Select(s => s.Text));
@@ -942,7 +1000,7 @@ public sealed class SearchIndex
                 ? 0
                 : selector.AllowedMask(recipe);
 
-        public VariantChoice? Choose(Recipe recipe) => AllowedVariants(recipe) == 0 ? null : selector.Choose(recipe);
+        public VariantChoice? Choose(Recipe recipe, uint among = uint.MaxValue) => AllowedVariants(recipe) == 0 ? null : selector.Choose(recipe, among);
 
         public int PreferenceRank(SearchHit hit) => selector.PreferenceRank(hit.Variant, hit.Target);
 

@@ -88,6 +88,11 @@ public sealed class ParametrizerTests
         { "SELECT [«user»] FROM t", Output.TSql, ParameterType.Text, "user", "SELECT [{{x|plain}}] FROM t" },
         { "WHERE cidade = «N'São Paulo'»", Output.TSql, ParameterType.Text, "São Paulo", "WHERE cidade = N{{x|tsqlString}}" },
         { "df.groupBy(\"«user»\")", Output.PySpark, ParameterType.Column, "user", "df.groupBy(\"{{x|plain}}\")" },
+        { "SELECT 1 FROM `«vendas»`", Output.SparkSql, ParameterType.Table, "vendas", "SELECT 1 FROM {{x|sparkTable}}" },
+        { "SELECT 1 FROM [«vendas»] AS v", Output.TSql, ParameterType.Table, "vendas", "SELECT 1 FROM {{x|tsqlTable}} AS v" },
+        { "spark.sql(\"SELECT 1 FROM `«vendas»`\")", Output.Scala, ParameterType.Table, "vendas", "spark.sql(\"SELECT 1 FROM {{x|sparkTable}}\")" },
+        { "SELECT 1 FROM `«bronze»`.`vendas`", Output.SparkSql, ParameterType.Column, "bronze", "SELECT 1 FROM `{{x|plain}}`.`vendas`" },
+        { "SELECT 1 FROM [dbo].[«vendas»]", Output.TSql, ParameterType.Column, "vendas", "SELECT 1 FROM [dbo].[{{x|plain}}]" },
         { "SELECT x FROM #«temp»", Output.TSql, ParameterType.Column, "temp", "SELECT x FROM #{{x|plain}}" },
         { "SELECT x FROM bronze.«vendas»_2024", Output.SparkSql, ParameterType.Column, "vendas", "SELECT x FROM bronze.{{x|plain}}_2024" },
     };
@@ -143,6 +148,9 @@ public sealed class ParametrizerTests
     [InlineData("df = spark.table(\"«bronze.vendas»\")", Output.PySpark, "bronze.situação", "df = spark.table(\"bronze.`situação`\")")]
     [InlineData("df.write.saveAsTable(\"«vendas»\")", Output.Scala, "região", "df.write.saveAsTable(\"`região`\")")]
     [InlineData("df = carregar(\"«bronze.vendas»\")", Output.PySpark, "bronze.situação", "df = carregar(\"bronze.situação\")")]
+    [InlineData("SELECT * FROM `«vendas»`", Output.SparkSql, "prata.itens", "SELECT * FROM `prata`.`itens`")]
+    [InlineData("SELECT * FROM [«vendas»]", Output.TSql, "dbo.itens", "SELECT * FROM [dbo].[itens]")]
+    [InlineData("SELECT * FROM \"«vendas»\"", Output.TSql, "dbo.itens", "SELECT * FROM [dbo].[itens]")]
     public void Nome_novo_so_ganha_delimitador_quando_precisa(string marked, Output output, string typed, string expected)
     {
         var (code, start, length) = Selection(marked);
@@ -162,6 +170,30 @@ public sealed class ParametrizerTests
         Assert.NotEqual(ParameterType.Columns, Parametrizer.Suggest(code, start, length, output)!.Type);
         Assert.Contains(expected, Parametrizer.ExplainMismatch(code, start, length, ParameterType.Columns, output), StringComparison.Ordinal);
         Assert.Null(Parametrizer.ExplainMismatch(code, start, length, ParameterType.Text, output));
+    }
+
+    [Fact]
+    public void Parte_de_um_nome_delimitado_nao_vira_tabela()
+    {
+        var (code, start, length) = Selection("SELECT 1 FROM `bronze`.`«vendas»`");
+        Assert.Contains("só uma parte", Parametrizer.ExplainMismatch(code, start, length, ParameterType.Table, Output.SparkSql), StringComparison.Ordinal);
+        Assert.Null(Parametrizer.ExplainMismatch(code, start, length, ParameterType.Column, Output.SparkSql));
+    }
+
+    /// <summary>O editor mostra esta frase antes de trocar o trecho.</summary>
+    [Theory]
+    [InlineData("WHERE uf = '«SP»'", Output.SparkSql, ParameterType.Text, "As aspas ao redor entram na troca e passam a ser geradas pelo campo.")]
+    [InlineData("df.groupBy(«\"a\", \"b\"»)", Output.PySpark, ParameterType.Columns, "As aspas ao redor entram na troca e passam a ser geradas pelo campo.")]
+    [InlineData("df.groupBy(\"«uf»\")", Output.PySpark, ParameterType.Column, "As aspas ao redor continuam no código.")]
+    [InlineData("SELECT 1 FROM «`bronze`.`vendas`»", Output.SparkSql, ParameterType.Table, "O campo coloca as crases de novo.")]
+    [InlineData("SELECT 1 FROM [«vendas»]", Output.TSql, ParameterType.Table, "O campo coloca os colchetes de novo.")]
+    [InlineData("SELECT 1 FROM «bronze.vendas»", Output.SparkSql, ParameterType.Table, "Um nome com acento ou reservado sai com crases.")]
+    [InlineData("SELECT 1 FROM «dbo.vendas»", Output.TSql, ParameterType.Table, "Um nome com acento ou reservado sai com colchetes.")]
+    [InlineData("df.limit(«100»)", Output.PySpark, ParameterType.Integer, "")]
+    public void O_que_acontece_com_os_delimitadores_e_explicado(string marked, Output output, ParameterType type, string expected)
+    {
+        var (code, start, length) = Selection(marked);
+        Assert.Equal(expected, Parametrizer.ExplainDelimiters(code, start, length, type, output));
     }
 
     [Fact]

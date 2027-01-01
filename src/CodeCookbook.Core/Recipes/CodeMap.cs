@@ -117,7 +117,7 @@ internal sealed partial class CodeMap
         // Fora das aspas, a.b em Python e Scala é um atributo.
         var isAttribute = parts.Length > 1 && !IsSqlOutput && output != Output.Text && Enclosing(pick) is null;
         return isAttribute ? ParameterType.Text
-            : parts.Length > 1 || FollowsTableWord(pick.Start) ? ParameterType.Table
+            : parts.Length > 1 || (FollowsTableWord(pick.Start) && !IsDelimitedPart(pick)) ? ParameterType.Table
             : ExplainMismatch(pick, ParameterType.Column) is null ? ParameterType.Column
             : ParameterType.Text;
     }
@@ -128,6 +128,11 @@ internal sealed partial class CodeMap
         if (type is not (ParameterType.Table or ParameterType.Column or ParameterType.Columns))
         {
             return null;
+        }
+
+        if (type == ParameterType.Table && IsDelimitedPart(pick))
+        {
+            return "O trecho é só uma parte do nome da tabela. Selecione o nome inteiro ou use o tipo Coluna.";
         }
 
         if (type != ParameterType.Table && IsCall(pick))
@@ -405,6 +410,12 @@ internal sealed partial class CodeMap
         List<string> names = type == ParameterType.Table ? [.. Undelimited(text).Split('.')] : SplitNames(text);
         var isSimple = names.Count > 0 && names.TrueForAll(IsName);
 
+        // Dois cliques em `pedidos` selecionam só a palavra. Dentro das crases, prata.vendas seria um nome só.
+        if (type == ParameterType.Table && names.Count == 1 && isSimple && IsInsideDelimiters(pick))
+        {
+            return new(pick.Start - 1, pick.End + 1, output == Output.TSql ? "tsqlTable" : "sparkTable");
+        }
+
         // Basta um nome delimitado para que todos saiam assim. Sem isso [user] viraria a função USER.
         if (isSimple && output != Output.TSql && text.Contains('`', StringComparison.Ordinal))
         {
@@ -453,6 +464,17 @@ internal sealed partial class CodeMap
         bool IsQuotedName(string item) =>
             item.Length > 2 && (item[0] == '"' || (item[0] == '\'' && IsPython)) && item[^1] == item[0] && IsName(item[1..^1]);
     }
+
+    private bool IsInsideDelimiters(Pick pick) =>
+        pick.Start > 0 && pick.End < code.Length
+        && (output == Output.TSql
+            ? (code[pick.Start - 1], code[pick.End]) is ('[', ']') or ('"', '"')
+            : (code[pick.Start - 1], code[pick.End]) is ('`', '`'));
+
+    /// <summary>Uma parte delimitada de um nome composto, como <c>bronze</c> em <c>`bronze`.`pedidos`</c>.</summary>
+    private bool IsDelimitedPart(Pick pick) =>
+        IsInsideDelimiters(pick)
+        && ((pick.Start > 1 && code[pick.Start - 2] == '.') || (pick.End + 1 < code.Length && code[pick.End + 1] == '.'));
 
     /// <summary>
     /// O trecho é um nome completo, e não parte de outro nome, de uma variável, de uma expressão ou o miolo de um

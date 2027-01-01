@@ -103,7 +103,7 @@
       ]
     },
     "heldOut": {
-      "note": "Escritas junto com as anteriores e guardadas até o fim do ajuste. Na primeira e única medição, 43 de 48 ficaram em primeiro lugar.",
+      "note": "Escritas junto com as anteriores e guardadas até o fim do ajuste. Na primeira e única medição, 43 de 48 ficaram em primeiro lugar. As 2 que faltam aqui pedem uma linguagem que a receita não tem e estão em hiddenByFilter.",
       "ranking": [
         {"query": "quantidade de vendas dia a dia", "first": "agg.daily"},
         {"query": "agrupar por data", "first": "agg.daily"},
@@ -154,7 +154,7 @@
       ]
     },
     "natural": {
-      "note": "Frases de quem descreve a tarefa do próprio jeito. Na primeira medição, 94 de 106 ficaram em primeiro lugar.",
+      "note": "Frases de quem descreve a tarefa do próprio jeito. Na primeira medição, 94 de 106 ficaram em primeiro lugar. A que falta aqui está em hiddenByFilter pelo mesmo motivo.",
       "ranking": [
         {"query": "abrir uma tabela do lakehouse", "first": "table.read"},
         {"query": "lendo tabela delta", "first": "table.read"},

@@ -16,7 +16,7 @@ public class SearchRankingTests(ITestOutputHelper output)
     [InlineData("heldOut")]
     [InlineData("natural")]
     [InlineData("business")]
-    public void Consultas_ineditas_acertam_95_por_cento_na_primeira_posicao(string set)
+    public void Consultas_ampliadas_acertam_95_por_cento_na_primeira_posicao(string set)
     {
         using var json = Repository.Json(Repository.Example("busca-ampliada.json"));
         var cases = json.RootElement.GetProperty("sets").GetProperty(set).GetProperty("ranking").EnumerateArray().ToList();
@@ -62,6 +62,115 @@ public class SearchRankingTests(ITestOutputHelper output)
             Assert.NotEqual(0, Index.ExplainEmpty(request).WithoutFilters);
         });
     }
+
+    [Fact]
+    public void Favorito_e_recente_so_desempatam()
+    {
+        var request = new SearchRequest { Text = "duplicadas", Favorites = ["window.latest"], Recent = ["agg.top"] };
+        Assert.Equal("quality.duplicates", Index.Search(request).Hits[0].Recipe.Id);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Favorito_e_recente_tambem_obedecem_ao_destino(bool favoritesOnly)
+    {
+        string[] known = ["delta.merge", "quality.duplicates"];
+        var request = new SearchRequest { Favorites = known, Recent = known };
+        Assert.Contains(Index.Search(request).Hits, h => h.Recipe.Id == "delta.merge");
+
+        var endpoint = request with { Filters = new() { Targets = [Target.FabricEndpoint], FavoritesOnly = favoritesOnly } };
+        var hits = Index.Search(endpoint).Hits;
+        Assert.Contains(hits, h => h.Recipe.Id == "quality.duplicates");
+        Assert.All(hits, h => Assert.Equal((Output.TSql, Target.FabricEndpoint), (h.Variant.Output, h.Target)));
+    }
+
+    [Theory]
+    [InlineData("databricks tsql duplicadas", "Databricks", "T-SQL")]
+    [InlineData("warehouse pyspark", "Warehouse", "PySpark")]
+    public void Filtros_que_se_contradizem_sao_informados(string query, string first, string second)
+    {
+        var response = Search(query);
+        Assert.Empty(response.Hits);
+        Assert.Equal(new(first, second), response.Conflict);
+    }
+
+    [Theory]
+    [InlineData("COUNT_BIG", Output.TSql)]
+    [InlineData("\"COUNT_BIG\"", Output.TSql)]
+    [InlineData("spark.sql(", Output.PythonSql)]
+    [InlineData("\"spark.sql(\"", Output.PythonSql)]
+    [InlineData("orderBy", Output.PySpark)]
+    public void Termo_que_so_existe_no_codigo_abre_a_linguagem_que_o_contem(string query, Output expected)
+    {
+        var hits = Search(query).Hits.Where(h => h.Band == MatchBand.Code && h.Recipe.Variants.Any(v => v.Output == expected)).ToList();
+        Assert.NotEmpty(hits);
+        Assert.All(hits, h => Assert.Equal(expected, h.Variant.Output));
+    }
+
+    [Fact]
+    public void Termo_do_codigo_nao_passa_por_cima_do_filtro() =>
+        Assert.Empty(Index.Search(new() { Text = "COUNT_BIG", Filters = new() { Outputs = [Output.PySpark] } }).Hits);
+
+    [Fact]
+    public void Opcoes_do_mesmo_filtro_somam_e_filtros_diferentes_restringem()
+    {
+        var either = Hits(new() { Outputs = [Output.Scala, Output.TSql] });
+        Assert.Equal(Repository.Catalog.Count(r => r.Variants.Any(v => v.Output is Output.Scala or Output.TSql)), either.Count);
+        Assert.All(either, h => Assert.Contains(h.Variant.Output, new[] { Output.Scala, Output.TSql }));
+        Assert.Contains(either, h => h.Variant.Output == Output.Scala);
+
+        var category = Repository.Catalog[0].Category;
+        var narrow = Hits(new() { Outputs = [Output.Scala, Output.TSql], Categories = [category] });
+        Assert.InRange(narrow.Count, 1, either.Count - 1);
+        Assert.All(narrow, h => Assert.Equal(category, h.Recipe.Category));
+
+        static IReadOnlyList<SearchHit> Hits(SearchFilters filters) => Index.Search(new() { Filters = filters }).Hits;
+    }
+
+    [Fact]
+    public void Minhas_receitas_e_a_contagem_do_menu_usam_a_mesma_regra_da_lista()
+    {
+        var index = SearchIndex.Build([.. Repository.Catalog, Personal("Duplicadas do mês")]);
+        var personal = new SearchFilters { PersonalOnly = true };
+        Assert.Equal("minha", Assert.Single(index.Search(new() { Filters = personal }).Hits).Recipe.Id);
+
+        var request = new SearchRequest { Text = "duplicadas" };
+        foreach (var filters in new[] { personal, new() { Targets = [Target.FabricEndpoint] }, new() { Outputs = [Output.Scala] } })
+        {
+            Assert.Equal(index.Search(request with { Filters = filters }).Hits.Count, index.CountWith(request, filters));
+        }
+
+        Assert.Equal(13, index.CountWith(new(), SearchFilters.None));
+    }
+
+    [Theory]
+    [InlineData("duplicadas", "Encontrar chaves duplicadas", "duplicadas")]
+    [InlineData("dupl", "Encontrar chaves duplicadas", "dupl")]
+    [InlineData("duplicadas", "Ler tabela", "")]
+    public void Destaque_marca_o_que_foi_digitado(string query, string text, string expected) =>
+        Assert.Equal(expected, string.Join('|', Search(query).Highlight(text).Select(r => text.Substring(r.Start, r.Length))));
+
+    [Theory]
+    [InlineData("\"spark sql\"", "", "", "spark sql")]
+    [InlineData("sql_cliente", "sql_cliente", "", "")]
+    [InlineData("sql duplicadas", "duplicadas", "Spark SQL, SQL em Python, T-SQL", "")]
+    [InlineData("duplicadas \"group by", "duplicadas", "", "group by")]
+    [InlineData("spark sql duplicadas", "duplicadas", "Spark SQL", "")]
+    public void Texto_digitado_separa_filtros_termos_e_trechos_entre_aspas(string raw, string text, string outputs, string literals)
+    {
+        var query = QueryParser.Parse(raw);
+        Assert.Equal(text, query.Text);
+        Assert.Equal(outputs, string.Join(", ", query.Filters.SelectMany(f => f.Outputs).Select(o => o.Info().Label)));
+        Assert.Equal(literals, string.Join('|', query.Literals));
+    }
+
+    /// <summary>"lag" está a uma letra de "tag". Corrigir termo tão curto responderia outra pergunta.</summary>
+    [Theory]
+    [InlineData("lag")]
+    [InlineData("cdc")]
+    public void Termo_curto_nao_e_corrigido(string query) =>
+        Assert.DoesNotContain(Search(query).Hits, h => h.Band == MatchBand.Typo);
 
     [Fact]
     public void Palavra_desconhecida_nao_esconde_a_resposta_e_e_informada()

@@ -71,7 +71,7 @@ public sealed class VariantSelector
     public IReadOnlyList<VariantChoice> Compatible(Recipe recipe)
     {
         var best = new SortedDictionary<Output, (VariantChoice Choice, int Rank)>();
-        foreach (var (variant, target, rank) in Candidates(recipe))
+        foreach (var (variant, target, rank) in Candidates(recipe, uint.MaxValue))
         {
             if (!best.TryGetValue(variant.Output, out var current) || rank < current.Rank)
             {
@@ -83,10 +83,12 @@ public sealed class VariantSelector
     }
 
     /// <summary>A saída sugerida: plataforma preferida primeiro, depois a linguagem mais próxima da preferida.</summary>
-    public VariantChoice? Choose(Recipe recipe)
+    /// <param name="recipe">Receita procurada.</param>
+    /// <param name="among">Um bit por variante que pode ser sugerida, além do que os filtros já exigem.</param>
+    public VariantChoice? Choose(Recipe recipe, uint among = uint.MaxValue)
     {
         (RecipeVariant? Variant, Target Target, int Rank) best = (null, default, int.MaxValue);
-        foreach (var candidate in Candidates(recipe))
+        foreach (var candidate in Candidates(recipe, among))
         {
             if (candidate.Rank < best.Rank)
             {
@@ -104,9 +106,9 @@ public sealed class VariantSelector
         return (MatchesPlatform(target) ? 0 : 2) + (variant.Output == preference.Output ? 0 : 1);
     }
 
-    private IEnumerable<(RecipeVariant Variant, Target Target, int Rank)> Candidates(Recipe recipe)
+    private IEnumerable<(RecipeVariant Variant, Target Target, int Rank)> Candidates(Recipe recipe, uint among)
     {
-        var allowed = AllowedMask(recipe);
+        var allowed = AllowedMask(recipe) & among;
         for (var v = 0; v < Math.Min(recipe.Variants.Count, MaxVariants); v++)
         {
             if ((allowed & (1u << v)) == 0)
