@@ -266,6 +266,32 @@
 
   <Style TargetType="TextBox" BasedOn="{StaticResource FieldBox}" />
 
+  <!-- Prévia de código. A caixa tem letra transparente e PART_Layer desenha o texto colorido nas mesmas posições. -->
+  <Style TargetType="c:CodeView">
+    <Setter Property="FontFamily" Value="{StaticResource CodeFont}" />
+    <Setter Property="Foreground" Value="Transparent" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="SelectionBrush" Value="{DynamicResource SelectionBrush}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    <Setter Property="ContextMenu" Value="{StaticResource ReadOnlyTextMenu}" />
+    <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+    <Setter Property="HorizontalScrollBarVisibility" Value="Auto" />
+    <Setter Property="TextBlock.LineHeight" Value="20" />
+    <Setter Property="TextBlock.LineStackingStrategy" Value="BlockLineHeight" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="c:CodeView">
+          <Grid Background="{TemplateBinding Background}">
+            <c:CodeLayer x:Name="PART_Layer" />
+            <ScrollViewer x:Name="PART_ContentHost" Focusable="False" />
+          </Grid>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <!-- Barra de rolagem discreta -->
   <Style x:Key="ScrollThumb" TargetType="Thumb">
     <Setter Property="Template">

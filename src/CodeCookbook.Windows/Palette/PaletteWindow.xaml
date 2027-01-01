@@ -205,9 +205,9 @@
     <!-- Avisos -->
     <StackPanel Grid.Row="2">
       <Border Background="{DynamicResource AccentSoftBrush}" CornerRadius="{StaticResource RadiusMedium}" Padding="14,10" Margin="16,0,16,8"
-              Visibility="{Binding IsWelcomeVisible, Converter={StaticResource BoolToVisibility}}" AutomationProperties.AutomationId="BoasVindas">
+              Visibility="{Binding IsWelcomeVisible, Converter={StaticResource BoolToVisibility}}">
         <WrapPanel>
-          <TextBlock Text="Pronto para usar. Abra de qualquer programa com " VerticalAlignment="Center" />
+          <TextBlock Text="Pronto para usar. Abra de qualquer programa com " VerticalAlignment="Center" AutomationProperties.AutomationId="BoasVindas" />
           <ItemsControl x:Name="WelcomeKeys" Focusable="False">
             <ItemsControl.ItemsPanel>
               <ItemsPanelTemplate>
@@ -228,7 +228,8 @@
       <Border Background="{DynamicResource WarningSoftBrush}" CornerRadius="{StaticResource RadiusMedium}" Padding="12,7,6,7" Margin="16,0,16,8"
               Visibility="{Binding Notice, Converter={StaticResource TextVisibility}}">
         <DockPanel>
-          <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Width="26" Height="26" Command="{Binding DismissNotice}" TabIndex="56" AutomationProperties.Name="Dispensar aviso">
+          <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Width="26" Height="26" Command="{Binding DismissNotice}" TabIndex="56"
+                  AutomationProperties.AutomationId="DispensarAviso" AutomationProperties.Name="Dispensar aviso">
             <c:Icon Data="{StaticResource IconClose}" Width="14" Height="14" />
           </Button>
           <c:Icon Data="{StaticResource IconWarning}" Foreground="{DynamicResource WarningBrush}" Margin="0,0,9,0" VerticalAlignment="Center" />
@@ -278,7 +279,7 @@
 
       <!-- Lista vazia -->
       <StackPanel x:Name="EmptyPane" Grid.ColumnSpan="2" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="460" Margin="24,0,24,30"
-                  Visibility="{Binding Empty, Converter={StaticResource TextVisibility}}" AutomationProperties.AutomationId="SemResultado">
+                  Visibility="{Binding Empty, Converter={StaticResource TextVisibility}}">
         <c:Icon Data="{StaticResource IconBook}" Width="34" Height="34" Thickness="1.4" Foreground="{DynamicResource FaintBrush}" Margin="0,0,0,12" />
         <TextBlock Text="{Binding Empty.Title}" FontSize="17" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="SemResultadoTitulo" />
         <TextBlock Text="{Binding Empty.Message}" Style="{StaticResource Body}" TextAlignment="Center" Margin="0,6,0,14" AutomationProperties.AutomationId="SemResultadoTexto" />
@@ -378,7 +379,7 @@
             <ScrollViewer x:Name="FieldScroller" Grid.Row="2" VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,8,0,0" MaxHeight="230"
                           Visibility="{Binding Detail.HasFields, Converter={StaticResource BoolToVisibility}}">
               <StackPanel Margin="3,3,0,0">
-                <ItemsControl x:Name="FieldList" ItemsSource="{Binding Detail.RequiredFields}" Focusable="False">
+                <ItemsControl x:Name="FieldList" ItemsSource="{Binding Detail.RequiredFields}" Focusable="False" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="10">
                   <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
                       <c:FieldPanel />
@@ -387,7 +388,7 @@
                 </ItemsControl>
                 <ToggleButton IsChecked="{Binding Detail.ShowOptional}" Style="{StaticResource LinkButton}" Content="Mais opções" HorizontalAlignment="Left" Margin="-4,-2,0,4" TabIndex="11"
                               FontSize="{StaticResource FontCaption}" AutomationProperties.AutomationId="MaisOpcoes" Visibility="{Binding Detail.HasOptionalFields, Converter={StaticResource BoolToVisibility}}" />
-                <ItemsControl ItemsSource="{Binding Detail.OptionalFields}" Focusable="False" Visibility="{Binding Detail.ShowOptional, Converter={StaticResource BoolToVisibility}}">
+                <ItemsControl ItemsSource="{Binding Detail.OptionalFields}" Focusable="False" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="12" Visibility="{Binding Detail.ShowOptional, Converter={StaticResource BoolToVisibility}}">
                   <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
                       <c:FieldPanel />

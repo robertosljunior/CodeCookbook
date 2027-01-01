@@ -22,7 +22,7 @@
                     <ItemsControl.ItemTemplate>
                       <DataTemplate>
                         <ToggleButton Style="{StaticResource OptionRow}" IsChecked="{Binding IsSelected}"
-                                      AutomationProperties.Name="{Binding AccessibleName}" GotKeyboardFocus="OnOptionFocused">
+                                      AutomationProperties.AutomationId="{Binding Label, StringFormat=Opcao.{0}}" AutomationProperties.Name="{Binding AccessibleName}" GotKeyboardFocus="OnOptionFocused">
                           <DockPanel>
                             <TextBlock Text="{Binding Count}" DockPanel.Dock="Right" Style="{StaticResource Caption}" Margin="16,0,2,0" />
                             <TextBlock Text="{Binding Label}" />
