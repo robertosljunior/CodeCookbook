@@ -170,10 +170,22 @@ public static class CodeHighlighter
             var closing = triple ? new string(quote, 3) : quote.ToString();
             var content = quoteAt + closing.Length;
             var i = content;
-            while (i < end && string.CompareOrdinal(code, i, closing, 0, closing.Length) != 0)
+            while (i < end)
             {
-                // No T-SQL a barra invertida é um caractere comum e a aspa se escapa dobrada.
-                i += code[i] == '\\' && language != Language.TSql ? 2 : 1;
+                if (string.CompareOrdinal(code, i, closing, 0, closing.Length) != 0)
+                {
+                    // No T-SQL a barra invertida é um caractere comum.
+                    i += code[i] == '\\' && language != Language.TSql ? 2 : 1;
+                }
+                else if (language is Language.SparkSql or Language.TSql && i + 1 < end && code[i + 1] == quote)
+                {
+                    // Em SQL a aspa dobrada continua o mesmo texto.
+                    i += 2;
+                }
+                else
+                {
+                    break;
+                }
             }
 
             var contentEnd = Math.Min(i, end);

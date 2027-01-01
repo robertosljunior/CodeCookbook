@@ -27,7 +27,7 @@ public static class Parametrizer
             return null;
         }
 
-        var type = GuessType(code, pick);
+        var type = GuessType(code, pick, output);
         var value = ValueOf(code, pick, type, output);
         return value.Length == 0 ? null : new(value, type, DefaultLabel(type), FindAll(code, pick, type).Count);
     }
@@ -167,16 +167,19 @@ public static class Parametrizer
         _ => "Valor",
     };
 
-    private static ParameterType GuessType(string code, Pick pick)
+    private static ParameterType GuessType(string code, Pick pick, Output output)
     {
         var text = pick.Text(code);
-        if (text.All(char.IsAsciiDigit))
+
+        // Zero à esquerda e números fora do limite perderiam algo na conversão.
+        if (int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number > 0 && text[0] != '0')
         {
             return ParameterType.Integer;
         }
 
+        var isValue = IsValue(code, pick, output);
         var names = SplitNames(text);
-        if (names.Count > 1 && names.TrueForAll(IsName))
+        if (!isValue && names.Count > 1 && names.TrueForAll(IsName))
         {
             return ParameterType.Columns;
         }
@@ -186,6 +189,11 @@ public static class Parametrizer
             return ParameterType.Path;
         }
 
+        if (isValue)
+        {
+            return ParameterType.Text;
+        }
+
         var parts = Undelimited(text).Split('.');
         if (!Array.TrueForAll(parts, IsName))
         {
@@ -193,6 +201,30 @@ public static class Parametrizer
         }
 
         return parts.Length > 1 || FollowsTableWord(code, pick.Start) ? ParameterType.Table : ParameterType.Column;
+    }
+
+    /// <summary>O trecho é um texto que a própria sintaxe mostra ser um valor, e não um nome.</summary>
+    private static bool IsValue(string code, Pick pick, Output output)
+    {
+        foreach (var literal in CodeHighlighter.Literals(code, output))
+        {
+            if (literal.ContentStart != pick.Start || literal.ContentEnd != pick.End)
+            {
+                continue;
+            }
+
+            if (output is Output.SparkSql or Output.TSql || literal.IsNested)
+            {
+                // Aspas duplas em T-SQL delimitam nomes, não textos.
+                return output != Output.TSql || code[literal.Start] == '\'';
+            }
+
+            var before = code.AsSpan(0, literal.Start).TrimEnd();
+            return before.EndsWith("==") || before.EndsWith("!=") || before.EndsWith("<") || before.EndsWith(">")
+                || before.EndsWith("<=") || before.EndsWith(">=") || before.EndsWith("lit(") || before.EndsWith("isin(");
+        }
+
+        return false;
     }
 
     private static bool FollowsTableWord(string code, int start)
@@ -219,8 +251,11 @@ public static class Parametrizer
                 return string.Join(", ", SplitNames(text));
             case ParameterType.Table or ParameterType.Column:
                 return Undelimited(text);
-            case ParameterType.Path or ParameterType.Text when WholeLiteral(code, pick, output) is { } literal:
-                return Unescape(text, IsRaw(code, literal) || output == Output.TSql);
+            case ParameterType.Path or ParameterType.Text
+                when Locate(code, pick, type, output).Format != "plain" && WholeLiteral(code, pick, output) is { } literal:
+                return output == Output.TSql ? text.Replace("''", "'", StringComparison.Ordinal)
+                    : IsRaw(code, literal) ? text
+                    : Unescape(text);
             default:
                 return text;
         }
@@ -252,16 +287,26 @@ public static class Parametrizer
         }
     }
 
-    /// <summary>Nomes que já vinham com crases ou colchetes continuam delimitados.</summary>
+    /// <summary>
+    /// Nomes que já vinham com crases ou colchetes continuam delimitados. Quando só parte deles vinha, o campo
+    /// escreve todos sem delimitador, o que dá no mesmo para os nomes simples aceitos aqui.
+    /// </summary>
     private static string? DelimitedFormat(string text, ParameterType type, Output output)
     {
         var isTable = type == ParameterType.Table;
-        return output switch
+        var format = output != Output.TSql && text.Contains('`', StringComparison.Ordinal) ? isTable ? "sparkTable" : "sparkColumns"
+            : output is Output.TSql or Output.Text && text.Contains('[', StringComparison.Ordinal) ? isTable ? "tsqlTable" : "tsqlColumns"
+            : null;
+        if (format is null)
         {
-            Output.SparkSql or Output.PythonSql when text.Contains('`', StringComparison.Ordinal) => isTable ? "sparkTable" : "sparkColumns",
-            Output.TSql when text.Contains('[', StringComparison.Ordinal) => isTable ? "tsqlTable" : "tsqlColumns",
-            _ => null,
-        };
+            return null;
+        }
+
+        IReadOnlyList<string> names = isTable ? Undelimited(text).Split('.') : SplitNames(text);
+        var written = TemplateFormats.Find(format)!.Apply(new(type, text, names));
+        return WithoutSpaces(written) == WithoutSpaces(text) ? format : null;
+
+        static string WithoutSpaces(string value) => string.Concat(value.Where(static c => !char.IsWhiteSpace(c)));
     }
 
     private static string? ListFormat(Output output) => output switch
@@ -333,6 +378,12 @@ public static class Parametrizer
             return true;
         }
 
+        // No Spark 3.5 a aspa dobrada separa dois textos vizinhos. No Spark 4 é um escape.
+        if (output == Output.SparkSql && content.Contains(new string(code[literal.Start], 2), StringComparison.Ordinal))
+        {
+            return false;
+        }
+
         for (var i = content.IndexOf('\\', StringComparison.Ordinal); i >= 0; i = content.IndexOf('\\', i + 2))
         {
             if (i + 1 >= content.Length || content[i + 1] is not ('\\' or '"' or '\''))
@@ -352,13 +403,8 @@ public static class Parametrizer
     private static bool IsRaw(string code, CodeLiteral literal) =>
         code.AsSpan(literal.Start, literal.ContentStart - literal.Start).ContainsAny('r', 'R');
 
-    private static string Unescape(string content, bool isRaw)
+    private static string Unescape(string content)
     {
-        if (isRaw)
-        {
-            return content.Replace("''", "'", StringComparison.Ordinal);
-        }
-
         var builder = new StringBuilder(content.Length);
         for (var i = 0; i < content.Length; i++)
         {
@@ -398,7 +444,13 @@ public static class Parametrizer
     private static List<string> SplitNames(string text) =>
         [.. text.Split([',', '\n', '\t'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(Undelimited).Where(n => n.Length > 0)];
 
-    private static string Undelimited(string text) => string.Concat(text.Where(static c => c is not ('"' or '\'' or '`' or '[' or ']'))).Trim();
+    /// <summary>Retira o par de delimitadores de cada parte do nome. Uma aspa no meio do texto não é delimitador.</summary>
+    private static string Undelimited(string text) => string.Join('.', text.Split('.').Select(static part =>
+    {
+        var name = part.Trim();
+        var closing = name.Length > 2 ? name[0] switch { '"' => '"', '\'' => '\'', '`' => '`', '[' => ']', _ => '\0' } : '\0';
+        return closing != '\0' && name[^1] == closing ? name[1..^1] : name;
+    }));
 
     private static bool IsName(string text) => text.Length > 0 && !char.IsAsciiDigit(text[0]) && text.All(IsNameCharacter);
 

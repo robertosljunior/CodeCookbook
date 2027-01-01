@@ -8,7 +8,7 @@ namespace CodeCookbook.Core.Rendering;
 /// <summary>Conversor tipado de um valor para um trecho de código de um dialeto.</summary>
 /// <param name="Name">Nome usado no marcador do modelo.</param>
 /// <param name="Accepts">Tipos de campo que o formato sabe converter.</param>
-/// <param name="Outputs">Saídas em que o resultado é sintaticamente válido.</param>
+/// <param name="Outputs">Saídas em que o resultado pode ser válido, também em SQL dentro de um texto.</param>
 /// <param name="AllowsMissing">Aceita campo opcional vazio, produzindo texto vazio.</param>
 public sealed record TemplateFormat(
     string Name,
@@ -33,11 +33,15 @@ public static class TemplateFormats
     private static readonly Output[] Scala = [Output.Scala];
     private static readonly Output[] TSql = [Output.TSql];
 
+    // Nomes delimitados também aparecem em SQL escrito dentro de um texto Python ou Scala.
+    private static readonly Output[] WithBackticks = [Output.SparkSql, Output.PythonSql, Output.PySpark, Output.Scala, Output.Text];
+    private static readonly Output[] WithBrackets = [Output.TSql, Output.Text];
+
     private static readonly FrozenDictionary<string, TemplateFormat> ByName = new TemplateFormat[]
     {
         // Spark SQL
-        new("sparkTable", Table, SparkSql, false, static v => SparkName(v.Parts)),
-        new("sparkColumns", Columns, SparkSql, false, static v => Join(v, ", ", Backtick)),
+        new("sparkTable", Table, WithBackticks, false, static v => SparkName(v.Parts)),
+        new("sparkColumns", Columns, WithBackticks, false, static v => Join(v, ", ", Backtick)),
         new("sparkNullCounts", Columns, SparkSql, false,
             static v => Join(v, ",\n  ", static c => $"COUNT(CASE WHEN {Backtick(c)} IS NULL THEN 1 END) AS {Backtick(c)}")),
         new("sparkAnyNull", Columns, SparkSql, false, static v => Join(v, " OR ", static c => $"{Backtick(c)} IS NULL")),
@@ -65,8 +69,8 @@ public static class TemplateFormats
         new("dfLimit", Number, [Output.PySpark, Output.Scala], true, static v => $".limit({v.Text})"),
 
         // T-SQL
-        new("tsqlTable", Table, TSql, false, static v => string.Join('.', v.Parts.Select(Bracket))),
-        new("tsqlColumns", Columns, TSql, false, static v => Join(v, ", ", Bracket)),
+        new("tsqlTable", Table, WithBrackets, false, static v => string.Join('.', v.Parts.Select(Bracket))),
+        new("tsqlColumns", Columns, WithBrackets, false, static v => Join(v, ", ", Bracket)),
         new("tsqlNullCounts", Columns, TSql, false,
             static v => Join(v, ",\n  ", static c => $"COUNT_BIG(CASE WHEN {Bracket(c)} IS NULL THEN 1 END) AS {Bracket(c)}")),
         new("tsqlTop", Number, TSql, true, static v => $"TOP ({v.Text}) "),
