@@ -230,7 +230,7 @@ public sealed class SearchIndex
             return response with { Conflict = conflict };
         }
 
-        var context = new Context(request, filters, AllowedTargets(filters));
+        var context = new Context(request, filters);
         if (!query.HasText)
         {
             return response with { Hits = List(context, request.BrowseAll) };
@@ -249,23 +249,9 @@ public sealed class SearchIndex
                 Outputs = [.. clicked.Outputs.Union(query.Filters.SelectMany(f => f.Outputs))],
             };
 
-    /// <summary>Destinos aceitos. Nulo quando não há restrição, caso em que receitas sem destino também valem.</summary>
-    private static HashSet<Target>? AllowedTargets(SearchFilters filters)
-    {
-        if (filters.Platforms.Count + filters.Targets.Count == 0)
-        {
-            return null;
-        }
-
-        return [.. Vocabulary.Targets
-            .Where(t => filters.Platforms.Count == 0 || filters.Platforms.Contains(t.Platform))
-            .Where(t => filters.Targets.Count == 0 || filters.Targets.Contains(t.Target))
-            .Select(t => t.Target)];
-    }
-
     private static FilterConflict? FindConflict(SearchFilters filters)
     {
-        var allowed = AllowedTargets(filters);
+        var allowed = VariantSelector.AllowedTargets(filters);
         if (allowed is null)
         {
             return null;
@@ -331,7 +317,7 @@ public sealed class SearchIndex
                 .Select(e => (e.Recipe, Choice: context.Choose(e.Recipe)))
                 .Where(x => x.Choice is not null)
                 .Select(x => new SearchHit(x.Recipe, x.Choice!.Variant, x.Choice.Target, section, MatchBand.None, 0, null))
-                .OrderBy(h => context.PreferenceRank(h.Variant, h.Target))
+                .OrderBy(context.PreferenceRank)
                 .ThenBy(h => h.Recipe.Title, Comparer<string>.Create((a, b) => Alphabetical.Compare(a, b, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace)))
                 .ThenBy(h => h.Recipe.Id, StringComparer.Ordinal));
     }
@@ -394,7 +380,7 @@ public sealed class SearchIndex
 
             var choice = context.Choose(entries[e].Recipe)!;
             results.Add(new(entries[e].Recipe, choice.Variant, choice.Target, HitSection.Results, band, score,
-                phrase is { IsTitle: false } ? phrase.Text : null));
+                AliasWorthShowing(board, e, phrase)));
         }
 
         // Uma resposta com todos os termos dispensa as que só têm alguns.
@@ -636,6 +622,12 @@ public sealed class SearchIndex
         return best;
     }
 
+    /// <summary>O alias só aparece quando cobre algum termo que o título não mostra sozinho.</summary>
+    private string? AliasWorthShowing(Scoreboard board, int entry, PhraseInfo? phrase) =>
+        phrase is { IsTitle: false } && (board.PhraseTerms[PhraseIndex(entry, phrase)] & ~board.PhraseTerms[FirstPhrase(entry)]) != 0
+            ? phrase.Text
+            : null;
+
     private PhraseInfo? BestPhrase(Scoreboard board, int entry)
     {
         PhraseInfo? best = null;
@@ -764,19 +756,17 @@ public sealed class SearchIndex
 
     // ---------------------------------------------------------------- filtros e preferência
 
-    private sealed record Choice(RecipeVariant Variant, Target Target);
-
     private sealed class Context
     {
-        private readonly HashSet<Target>? targets;
+        private readonly VariantSelector selector;
         private readonly HashSet<string> favorites;
         private readonly Dictionary<string, int> recent = new(StringComparer.Ordinal);
 
-        public Context(SearchRequest request, SearchFilters filters, HashSet<Target>? targets)
+        public Context(SearchRequest request, SearchFilters filters)
         {
             Request = request;
             Filters = filters;
-            this.targets = targets;
+            selector = new VariantSelector(filters, request.Preference);
             favorites = new(request.Favorites, StringComparer.Ordinal);
             for (var i = 0; i < request.Recent.Count; i++)
             {
@@ -788,63 +778,18 @@ public sealed class SearchIndex
 
         public SearchFilters Filters { get; }
 
-        /// <summary>Um bit por variante que atende a todos os filtros ao mesmo tempo.</summary>
-        public uint AllowedVariants(Recipe recipe)
-        {
-            if ((Filters.Categories.Count > 0 && !Filters.Categories.Contains(recipe.Category, StringComparer.OrdinalIgnoreCase))
-                || (Filters.Effects.Count > 0 && !Filters.Effects.Contains(recipe.Effect))
-                || (Filters.FavoritesOnly && !favorites.Contains(recipe.Id))
-                || (Filters.PersonalOnly && !recipe.IsPersonal))
-            {
-                return 0;
-            }
+        /// <summary>Zero quando a receita ou todas as suas variantes estão fora dos filtros.</summary>
+        public uint AllowedVariants(Recipe recipe) =>
+            (Filters.Categories.Count > 0 && !Filters.Categories.Contains(recipe.Category, StringComparer.OrdinalIgnoreCase))
+            || (Filters.Effects.Count > 0 && !Filters.Effects.Contains(recipe.Effect))
+            || (Filters.FavoritesOnly && !favorites.Contains(recipe.Id))
+            || (Filters.PersonalOnly && !recipe.IsPersonal)
+                ? 0
+                : selector.AllowedMask(recipe);
 
-            uint mask = 0;
-            for (var v = 0; v < Math.Min(recipe.Variants.Count, 32); v++)
-            {
-                if (IsAllowed(recipe.Variants[v]))
-                {
-                    mask |= 1u << v;
-                }
-            }
+        public VariantChoice? Choose(Recipe recipe) => AllowedVariants(recipe) == 0 ? null : selector.Choose(recipe);
 
-            return mask;
-        }
-
-        /// <summary>Variante que será mostrada: plataforma preferida, depois a linguagem mais próxima da preferida.</summary>
-        public Choice? Choose(Recipe recipe)
-        {
-            var allowed = AllowedVariants(recipe);
-            Choice? best = null;
-            var bestRank = int.MaxValue;
-            for (var v = 0; v < Math.Min(recipe.Variants.Count, 32); v++)
-            {
-                if ((allowed & (1u << v)) == 0)
-                {
-                    continue;
-                }
-
-                var variant = recipe.Variants[v];
-                foreach (var target in variant.Targets)
-                {
-                    if (targets is not null && !targets.Contains(target))
-                    {
-                        continue;
-                    }
-
-                    var rank = (MatchesPlatform(target) ? 0 : 100) + OutputPreference.Distance(Request.Preference.Output, variant.Output);
-                    if (rank < bestRank)
-                    {
-                        (best, bestRank) = (new(variant, target), rank);
-                    }
-                }
-            }
-
-            return best;
-        }
-
-        public int PreferenceRank(RecipeVariant variant, Target target) =>
-            (MatchesPlatform(target) ? 0 : 2) + (variant.Output == Request.Preference.Output ? 0 : 1);
+        public int PreferenceRank(SearchHit hit) => selector.PreferenceRank(new(hit.Variant, hit.Target));
 
         public int Compare(SearchHit a, SearchHit b)
         {
@@ -857,7 +802,7 @@ public sealed class SearchIndex
 
             if (order == 0)
             {
-                order = PreferenceRank(a.Variant, a.Target).CompareTo(PreferenceRank(b.Variant, b.Target));
+                order = PreferenceRank(a).CompareTo(PreferenceRank(b));
             }
 
             if (order == 0)
@@ -872,12 +817,5 @@ public sealed class SearchIndex
 
             return order != 0 ? order : string.CompareOrdinal(a.Recipe.Id, b.Recipe.Id);
         }
-
-        private bool IsAllowed(RecipeVariant variant) =>
-            (Filters.Outputs.Count == 0 || Filters.Outputs.Contains(variant.Output))
-            && (targets is null || variant.Targets.Any(targets.Contains));
-
-        private bool MatchesPlatform(Target target) =>
-            Request.Preference.Platform is not { } platform || target.Info().Platform == platform;
     }
 }

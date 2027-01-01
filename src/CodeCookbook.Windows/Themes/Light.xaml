@@ -1,0 +1,31 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Tema claro. O contraste de cada par é conferido em ThemeContrastTests. -->
+  <SolidColorBrush x:Key="WindowBrush" Color="#FCFBF8" />
+  <SolidColorBrush x:Key="PanelBrush" Color="#F5F3EE" />
+  <SolidColorBrush x:Key="RaisedBrush" Color="#FFFFFF" />
+  <SolidColorBrush x:Key="HoverBrush" Color="#ECE9E1" />
+  <SolidColorBrush x:Key="BorderBrush" Color="#DEDACF" />
+  <SolidColorBrush x:Key="StrongBrush" Color="#857F72" />
+  <SolidColorBrush x:Key="TextBrush" Color="#1C2126" />
+  <SolidColorBrush x:Key="MutedBrush" Color="#4A545E" />
+  <SolidColorBrush x:Key="FaintBrush" Color="#606A74" />
+  <SolidColorBrush x:Key="AccentBrush" Color="#0B7653" />
+  <SolidColorBrush x:Key="AccentHoverBrush" Color="#095F43" />
+  <SolidColorBrush x:Key="AccentSoftBrush" Color="#DAF0E6" />
+  <SolidColorBrush x:Key="OnAccentBrush" Color="#FFFFFF" />
+  <SolidColorBrush x:Key="WarningBrush" Color="#8A4E00" />
+  <SolidColorBrush x:Key="WarningHoverBrush" Color="#6E3E00" />
+  <SolidColorBrush x:Key="WarningSoftBrush" Color="#FBEBCF" />
+  <SolidColorBrush x:Key="OnWarningBrush" Color="#FFFFFF" />
+  <SolidColorBrush x:Key="DangerBrush" Color="#B3261E" />
+  <SolidColorBrush x:Key="DangerSoftBrush" Color="#FBE3E0" />
+  <SolidColorBrush x:Key="CodeBrush" Color="#FFFFFF" />
+  <SolidColorBrush x:Key="SyntaxKeywordBrush" Color="#0B5CAD" />
+  <SolidColorBrush x:Key="SyntaxFunctionBrush" Color="#7A3FA8" />
+  <SolidColorBrush x:Key="SyntaxStringBrush" Color="#8A4B08" />
+  <SolidColorBrush x:Key="SyntaxNumberBrush" Color="#B03A12" />
+  <SolidColorBrush x:Key="SyntaxCommentBrush" Color="#606A74" />
+  <SolidColorBrush x:Key="SyntaxIdentifierBrush" Color="#0B6E4F" />
+  <SolidColorBrush x:Key="SyntaxEscapeBrush" Color="#6B7580" />
+  <SolidColorBrush x:Key="SelectionBrush" Color="#9AD4BE" />
+</ResourceDictionary>

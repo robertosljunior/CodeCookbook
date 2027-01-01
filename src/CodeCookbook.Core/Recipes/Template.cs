@@ -89,7 +89,21 @@ public sealed partial class Template
     public static string EscapeLiteral(string text) =>
         MarkerPattern().Replace(NormalizeLineBreaks(text), static m => string.Concat("{{!", m.ValueSpan[2..]));
 
+    /// <summary>As mesmas mudanças de <see cref="EscapeLiteral"/>, uma a uma, para quem edita em uma caixa de texto.</summary>
+    public static IReadOnlyList<TextEdit> EscapeEdits(string text) =>
+        [.. MarkerPattern().Matches(text).Select(static m => new TextEdit(m.Index + 2, 0, "!"))];
+
+    /// <summary>Desfaz <see cref="EscapeEdits"/> quando o último campo é removido.</summary>
+    public static IReadOnlyList<TextEdit> UnescapeEdits(string text) =>
+        [.. MarkerPattern().Matches(text).Where(static m => m.Groups["escape"].Length > 0).Select(static m => new TextEdit(m.Index + 2, 1, ""))];
+
     public static string Marker(string parameterId, string format) => $"{{{{{parameterId}|{format}}}}}";
+
+    /// <summary>Marcadores com a posição no texto. Os literais escapados ficam de fora.</summary>
+    public static IEnumerable<(int Start, int Length, string ParameterId, string Format)> FindMarkers(string text) =>
+        MarkerPattern().Matches(text)
+            .Where(static m => m.Groups["escape"].Length == 0)
+            .Select(static m => (m.Index, m.Length, m.Groups["id"].Value, m.Groups["format"].Value));
 
     /// <summary>
     /// Chaves duplas que sobraram fora de um marcador bem formado. No catálogo distribuído isso é erro

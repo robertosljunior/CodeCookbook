@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>CodeCookbook</AssemblyName>
+    <AssemblyTitle>CodeCookbook</AssemblyTitle>
+    <Description>Paleta de receitas de código para Windows</Description>
+    <RootNamespace>CodeCookbook.Windows</RootNamespace>
+    <!-- A entrada é Program.cs, que decide a instância única antes de carregar o WPF. -->
+    <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
+    <StartupObject>CodeCookbook.Windows.Program</StartupObject>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\CodeCookbook.ico</ApplicationIcon>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- A escala por monitor está no manifesto, lido também pelo WPF. -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
+  </PropertyGroup>
+
+  <!-- Só afeta a publicação autocontida: leva o patch de segurança mais novo do .NET 10, mesmo com SDK anterior. -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
+    <RuntimeFrameworkVersion>10.0.16</RuntimeFrameworkVersion>
+    <PublishReadyToRun>true</PublishReadyToRun>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Evita ambiguidade entre WPF e Windows Forms, usado somente para o ícone da bandeja. -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\CodeCookbook.Core\CodeCookbook.Core.csproj" />
+    <Resource Include="Assets\CodeCookbook.ico" />
+    <Content Include="..\..\catalog\*.json" Link="catalog\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\LICENSE" Link="LICENSE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="CodeCookbook.Windows.Tests" />
+    <InternalsVisibleTo Include="CodeCookbook.Acceptance" />
+  </ItemGroup>
+</Project>
