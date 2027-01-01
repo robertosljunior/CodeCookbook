@@ -33,6 +33,10 @@ internal static class WindowPlacement
             : NativeMethods.MonitorFromWindow(nint.Zero, 1);
     }
 
+    /// <summary>O monitor em que a janela está. Serve para abrir outra janela ao lado dela.</summary>
+    public static nint MonitorOf(Window window) =>
+        NativeMethods.MonitorFromWindow(new WindowInteropHelper(window).Handle, NativeMethods.MonitorDefaultToNearest);
+
     /// <summary>Centraliza no terço superior e limita o tamanho à área útil do monitor.</summary>
     public static void Place(Window window, nint monitor, Size desired)
     {

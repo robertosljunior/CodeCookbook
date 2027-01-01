@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:c="clr-namespace:CodeCookbook.Windows.Controls"
         Title="{Binding WindowTitle, StringFormat={}{0} · CodeCookbook}" AutomationProperties.AutomationId="Editor"
-        Width="940" Height="680" MinWidth="560" MinHeight="460" WindowStartupLocation="CenterScreen"
+        Width="940" Height="680" MinWidth="560" MinHeight="320" WindowStartupLocation="Manual"
         Background="{DynamicResource WindowBrush}" Foreground="{DynamicResource TextBrush}"
         FontFamily="{StaticResource TextFont}" FontSize="{StaticResource FontBody}" UseLayoutRounding="True" SnapsToDevicePixels="True">
   <Grid>

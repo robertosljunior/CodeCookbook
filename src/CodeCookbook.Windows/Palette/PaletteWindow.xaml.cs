@@ -23,6 +23,15 @@ public partial class PaletteWindow : Window
     /// <summary>Abaixo desta largura, lista e detalhe se alternam. O botão de copiar fica sempre no rodapé.</summary>
     private const double CompactWidth = 760;
 
+    /// <summary>Altura para mostrar tudo com quatro linhas de código, sem contar os campos.</summary>
+    private const double HeightWithoutFields = 440;
+    private const double FieldRowHeight = 85;
+
+    /// <summary>O resumo e a linha de filtros, que saem de cena durante o preenchimento quando falta espaço.</summary>
+    private const double HeightFreedByFocus = 70;
+    private const double SideBySideWidth = 640;
+    private const double TinyHeight = 400;
+
     private readonly PaletteViewModel viewModel;
     private readonly ForegroundReturn foreground = new();
     private nint handle;
@@ -436,7 +445,7 @@ public partial class PaletteWindow : Window
     {
         switch (e.PropertyName)
         {
-            case nameof(PaletteViewModel.IsAdjusting):
+            case nameof(PaletteViewModel.IsAdjusting) or nameof(PaletteViewModel.ShownDetail):
                 UpdateLayoutMode();
                 break;
             case nameof(PaletteViewModel.Detail):
@@ -478,20 +487,39 @@ public partial class PaletteWindow : Window
         }
     }
 
+    /// <summary>
+    /// Sem espaço para tudo, a janela mostra uma etapa por vez: escolher a receita ou preencher os campos. O
+    /// código continua visível enquanto a pessoa digita, mesmo em um notebook com a escala em 150% ou 200%.
+    /// </summary>
     private void UpdateLayoutMode()
     {
+        var fieldRows = ((viewModel.ShownDetail?.RequiredFields.Count ?? 0) + 1) / 2;
+        var stackedHeight = HeightWithoutFields + (fieldRows * FieldRowHeight);
+        var isShort = ActualHeight > 0 && ActualHeight < stackedHeight;
         isCompact = ActualWidth > 0 && ActualWidth < CompactWidth;
-        var showDetail = viewModel.Detail is not null && (!isCompact || viewModel.IsAdjusting);
-        var showList = !isCompact || !showDetail;
-        ListPane.Visibility = showList ? Visibility.Visible : Visibility.Collapsed;
-        ListColumn.Width = showList ? (isCompact ? new GridLength(1, GridUnitType.Star) : new GridLength(Math.Clamp(ActualWidth * 0.36, 290, 420))) : new GridLength(0);
-        DetailColumn.Width = showDetail || !isCompact ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
-        FieldScroller.MaxHeight = Math.Max(110, MainArea.ActualHeight * 0.48);
 
-        // Em janela estreita, quem está preenchendo precisa dos campos e da prévia. Esc traz o resto de volta.
-        var focused = isCompact && viewModel.IsAdjusting;
-        FilterRow.Visibility = focused ? Visibility.Collapsed : Visibility.Visible;
-        SummaryText.MaxHeight = focused ? 0 : 58;
+        // Esc volta para a busca e traz a lista e os filtros de volta.
+        var isFilling = viewModel.Detail is not null && viewModel.IsAdjusting && (isCompact || isShort);
+        ListPane.Visibility = isFilling ? Visibility.Collapsed : Visibility.Visible;
+        ListColumn.Width = isFilling ? new GridLength(0)
+            : isCompact ? new GridLength(1, GridUnitType.Star)
+            : new GridLength(Math.Clamp(ActualWidth * 0.36, 290, 420));
+        DetailColumn.Width = isFilling || !isCompact ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        FilterRow.Visibility = isFilling ? Visibility.Collapsed : Visibility.Visible;
+        SummaryText.MaxHeight = isFilling ? 0 : 58;
+        BadgeRow.Visibility = isFilling && ActualHeight < TinyHeight ? Visibility.Collapsed : Visibility.Visible;
+
+        var isSideBySide = isFilling && isShort && viewModel.ShownDetail is { HasFields: true }
+            && (ActualWidth >= SideBySideWidth || ActualHeight < stackedHeight - HeightFreedByFocus);
+        Grid.SetRow(FieldScroller, isSideBySide ? 3 : 2);
+        Grid.SetColumnSpan(FieldScroller, isSideBySide ? 1 : 2);
+        Grid.SetColumn(PreviewPane, isSideBySide ? 1 : 0);
+        Grid.SetColumnSpan(PreviewPane, isSideBySide ? 1 : 2);
+
+        // Na lista de uma janela baixa, o código ocupa o lugar dos campos até a pessoa começar a preencher.
+        FieldScroller.MaxHeight = isSideBySide ? double.PositiveInfinity
+            : isShort && !isFilling ? 0
+            : Math.Max(110, MainArea.ActualHeight * 0.48);
     }
 
     private void Place(OpenSource source)

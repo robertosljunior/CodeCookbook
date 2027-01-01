@@ -164,6 +164,7 @@ public sealed partial class App : Application, IDisposable
         }
 
         var returnToPalette = palette.IsVisible;
+        var monitor = MonitorForNewWindow();
         palette.Suspend();
 
         var model = new EditorViewModel(library, request, userData.Settings.Preference.Output);
@@ -189,9 +190,13 @@ public sealed partial class App : Application, IDisposable
                 palette.Open(OpenSource.Pointer);
             }
         };
+        WindowPlacement.Place(editor, monitor, new Size(editor.Width, editor.Height));
         editor.Show();
         Show(editor);
     }
+
+    private nint MonitorForNewWindow() =>
+        palette.IsVisible ? WindowPlacement.MonitorOf(palette) : WindowPlacement.ActiveMonitor(OpenSource.Pointer);
 
     private static bool TryClose(EditorWindow window)
     {
@@ -210,6 +215,7 @@ public sealed partial class App : Application, IDisposable
         }
 
         var returnToPalette = palette.IsVisible;
+        var monitor = MonitorForNewWindow();
         palette.Suspend();
 
         var model = new PreferencesViewModel(userData, folder, hotkey, library, ApplySettings);
@@ -223,6 +229,7 @@ public sealed partial class App : Application, IDisposable
                 palette.Open(OpenSource.Pointer);
             }
         };
+        WindowPlacement.Place(preferences, monitor, new Size(preferences.Width, preferences.Height));
         preferences.Show();
         Show(preferences);
     }

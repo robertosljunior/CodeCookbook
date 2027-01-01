@@ -130,6 +130,35 @@ internal static class Gallery
         smallModel.IsAdjusting = true;
         Save(small, output, $"09-estreita-campos-{suffix}");
         small.Close();
+
+        DrawSmallScreen(workspace, output, suffix, "40-tela-pequena-125", 980, 550, 1.25);
+        DrawSmallScreen(workspace, output, suffix, "41-tela-pequena-150", 894, 456, 1.5);
+        DrawSmallScreen(workspace, output, suffix, "42-tela-pequena-200", 667, 338, 2);
+    }
+
+    /// <summary>O espaço que sobra em uma tela de 1366 × 768 com escala de 125%, 150% e 200%.</summary>
+    private static void DrawSmallScreen(Workspace workspace, string output, string suffix, string name, double width, double height, double scale)
+    {
+        var (window, model, _, _) = Palette(workspace, width, height);
+        model.Notice = null;
+        model.Query = "duplicadas";
+        Save(window, output, $"{name}-busca-{suffix}", scale);
+        Fill(model, ("tabela", "bronze.pedidos"), ("chaves", "loja_id, pedido_id"));
+        model.IsAdjusting = true;
+        Save(window, output, $"{name}-campos-{suffix}", scale);
+        model.Reset();
+
+        model.Query = "upsert";
+        Fill(model, ("origem", "stg.pedidos"), ("destino", "curado.pedidos"), ("chaves", "loja_id, pedido_id"), ("atualizar", "status, total"));
+        model.IsAdjusting = true;
+        Save(window, output, $"{name}-escrita-{suffix}", scale);
+        model.RunPrimaryAsync().Wait();
+        Save(window, output, $"{name}-revisao-{suffix}", scale);
+        model.Reset();
+
+        window.MorePill.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        Save(window, output, $"{name}-menu-{suffix}", scale);
+        window.Close();
     }
 
     private static void DrawOtherWindows(string output, string suffix)
@@ -154,12 +183,16 @@ internal static class Gallery
         model.ConfirmParameter.Execute(null);
         model.ShowDetails = true;
         Save(editor, output, $"22-editor-detalhes-{suffix}");
+        (editor.Width, editor.Height) = (894, 456);
+        Save(editor, output, $"23-editor-tela-pequena-150-{suffix}", scale: 1.5);
         editor.ForceClose();
 
         using var hotkey = new GlobalHotkey();
         var preferences = new PreferencesWindow(new PreferencesViewModel(userData, folder, hotkey, library, () => { }));
         Open(preferences, 600, 760);
         Save(preferences, output, $"30-preferencias-{suffix}");
+        preferences.Height = 338;
+        Save(preferences, output, $"31-preferencias-tela-pequena-200-{suffix}", scale: 2);
         preferences.Close();
     }
 

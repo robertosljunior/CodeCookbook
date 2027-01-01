@@ -316,8 +316,13 @@
               <RowDefinition Height="Auto" />
               <RowDefinition Height="*" MinHeight="72" />
             </Grid.RowDefinitions>
+            <!-- As colunas só valem quando falta altura: campos à esquerda, código à direita. -->
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="2*" />
+              <ColumnDefinition Width="3*" />
+            </Grid.ColumnDefinitions>
 
-            <DockPanel>
+            <DockPanel Grid.ColumnSpan="2">
               <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="8,-4,0,0">
                 <Button Style="{StaticResource IconButton}" Command="{Binding EditRecipe}" TabIndex="31" ToolTip="Editar receita (Ctrl + E)"
                         AutomationProperties.AutomationId="EditarReceita" AutomationProperties.Name="Editar receita" Visibility="{Binding ShownDetail.IsPersonal, Converter={StaticResource BoolToVisibility}}">
@@ -347,7 +352,7 @@
                            AutomationProperties.AutomationId="TituloReceita" />
                 <TextBlock x:Name="SummaryText" Text="{Binding ShownDetail.Summary}" Style="{StaticResource Body}" Margin="0,4,0,0" MaxHeight="58" TextTrimming="CharacterEllipsis" ToolTip="{Binding ShownDetail.Summary}"
                            Visibility="{Binding ShownDetail.Summary, Converter={StaticResource TextVisibility}}" />
-                <StackPanel Orientation="Horizontal" Margin="0,7,0,0">
+                <StackPanel x:Name="BadgeRow" Orientation="Horizontal" Margin="0,7,0,0">
                   <Border x:Name="EffectBadge" CornerRadius="4" Padding="7,1,7,2" Margin="0,0,9,0">
                     <Border.Style>
                       <Style TargetType="Border">
@@ -368,7 +373,7 @@
               </StackPanel>
             </DockPanel>
 
-            <ItemsControl Grid.Row="1" ItemsSource="{Binding ShownDetail.Tabs}" Focusable="False" Margin="-4,10,0,0" AutomationProperties.AutomationId="Linguagens" AutomationProperties.Name="Linguagem da saída"
+            <ItemsControl Grid.Row="1" Grid.ColumnSpan="2" ItemsSource="{Binding ShownDetail.Tabs}" Focusable="False" Margin="-4,10,0,0" AutomationProperties.AutomationId="Linguagens" AutomationProperties.Name="Linguagem da saída"
                           KeyboardNavigation.DirectionalNavigation="Cycle" KeyboardNavigation.TabNavigation="Once" KeyboardNavigation.TabIndex="25">
               <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate>
@@ -383,7 +388,7 @@
               </ItemsControl.ItemTemplate>
             </ItemsControl>
 
-            <ScrollViewer x:Name="FieldScroller" Grid.Row="2" VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,8,0,0" MaxHeight="230"
+            <ScrollViewer x:Name="FieldScroller" Grid.Row="2" Grid.ColumnSpan="2" VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,8,0,0" MaxHeight="230"
                           Visibility="{Binding ShownDetail.HasFields, Converter={StaticResource BoolToVisibility}}">
               <StackPanel Margin="3,3,0,0">
                 <ItemsControl x:Name="FieldList" ItemsSource="{Binding ShownDetail.RequiredFields}" Focusable="False" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="10">
@@ -405,7 +410,7 @@
               </StackPanel>
             </ScrollViewer>
 
-            <Border Grid.Row="3" Background="{DynamicResource CodeBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="10" Margin="0,8,0,0">
+            <Border x:Name="PreviewPane" Grid.Row="3" Grid.ColumnSpan="2" Background="{DynamicResource CodeBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="10" Margin="0,8,0,0">
               <DockPanel Margin="14,8,6,8">
                 <DockPanel DockPanel.Dock="Top" Margin="0,0,8,6">
                   <TextBlock DockPanel.Dock="Left" Text="{Binding ShownDetail.PasteHint}" Style="{StaticResource Caption}" AutomationProperties.AutomationId="OndeColar" />

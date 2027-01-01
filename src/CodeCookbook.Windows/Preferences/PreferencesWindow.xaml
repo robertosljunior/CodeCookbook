@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:c="clr-namespace:CodeCookbook.Windows.Controls"
         Title="Preferências · CodeCookbook" AutomationProperties.AutomationId="JanelaPreferencias"
-        Width="600" Height="650" MinWidth="440" MinHeight="380" WindowStartupLocation="CenterScreen"
+        Width="600" Height="650" MinWidth="440" MinHeight="320" WindowStartupLocation="Manual"
         Background="{DynamicResource WindowBrush}" Foreground="{DynamicResource TextBrush}"
         FontFamily="{StaticResource TextFont}" FontSize="{StaticResource FontBody}" UseLayoutRounding="True" SnapsToDevicePixels="True">
   <Window.Resources>

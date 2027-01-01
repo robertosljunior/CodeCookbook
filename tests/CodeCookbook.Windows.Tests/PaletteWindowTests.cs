@@ -1,6 +1,8 @@
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Threading;
 using CodeCookbook.Core.Recipes;
 using CodeCookbook.Testing;
@@ -60,6 +62,59 @@ public sealed class PaletteWindowTests : IDisposable
         Assert.Null(palette.Detail);
         Assert.Null(palette.ShownDetail);
     });
+
+    /// <summary>O espaço que sobra em uma tela de 1366 × 768 com escala de 125%, 150% e 200%.</summary>
+    [Theory]
+    [InlineData(980, 550)]
+    [InlineData(894, 456)]
+    [InlineData(667, 338)]
+    public void Em_tela_baixa_todo_campo_e_o_codigo_continuam_visiveis(double width, double height) => Run((session, window) =>
+    {
+        var palette = session.Palette;
+        (window.Width, window.Height) = (width, height);
+        palette.BrowseCatalog.Execute(null);
+        Settle(window);
+
+        var recipes = 0;
+        foreach (var item in palette.Results.ToList())
+        {
+            palette.Selected = item;
+            Settle(window);
+            if (palette.Detail!.RequiredFields.Count == 0)
+            {
+                continue;
+            }
+
+            _ = palette.UseSelectionAsync();
+            Settle(window);
+            var boxes = Descendants<TextBox>(window.FieldScroller).Where(b => palette.Detail.RequiredFields.Contains(b.DataContext)).ToList();
+            Assert.Equal(palette.Detail.RequiredFields, boxes.Select(b => b.DataContext));
+            foreach (var box in boxes)
+            {
+                box.BringIntoView();
+                Settle(window);
+                Assert.True(Bounds(window.FieldScroller, window).Contains(Bounds(box, window)), $"{item.Title}: {((FieldViewModel)box.DataContext).Label} fora da tela");
+            }
+
+            Assert.True(Bounds(window.DetailPane, window).Contains(Bounds(window.PreviewPane, window)), $"{item.Title}: código cortado");
+            Assert.True(window.Preview.ActualHeight >= 50, $"{item.Title}: {window.Preview.ActualHeight:0} de altura para o código");
+            palette.Back();
+            Settle(window);
+            recipes++;
+        }
+
+        Assert.Equal(11, recipes);
+    });
+
+    private static Rect Bounds(FrameworkElement element, Visual within) =>
+        element.TransformToAncestor(within).TransformBounds(new Rect(element.RenderSize));
+
+    private static IEnumerable<T> Descendants<T>(DependencyObject root)
+        where T : DependencyObject =>
+        Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(root))
+            .Select(i => VisualTreeHelper.GetChild(root, i))
+            .SelectMany(c => Descendants<T>(c).Prepend(c as T))
+            .OfType<T>();
 
     private void Run(Action<Session, PaletteWindow> test) => UiHost.Invoke(() =>
     {
